@@ -1,0 +1,38 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "app/src-tauri"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+unityfs = "0.1.5"
+unrealfs = "0.1.1"
+unspiv-core = { path = "crates/unspiv-core" }
+bink2 = { path = "crates/bink2" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rayon = "1.12"
+memmap2 = "0.9"
+mimalloc = "3"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+[profile.dev.package.unspiv-core]
+opt-level = 3
+
+[profile.dev.package.bink2]
+opt-level = 3
+
+[profile.dev.package.texture2ddecoder]
+overflow-checks = false

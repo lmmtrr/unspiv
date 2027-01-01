@@ -1,0 +1,53 @@
+[package]
+name = "unspiv"
+version = "0.1.0"
+description = "Unity / Unreal / Spine / Live2D asset viewer"
+authors = ["lmmtrr"]
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "unspiv_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+url = "2"
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "native-tls-no-alpn"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-window-state = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+flate2 = { version = "1.1", features = ["zlib-rs"] }
+tempfile = "3"
+tar = { version = "0.4", default-features = false }
+memmap2.workspace = true
+zip = "9"
+sevenz-rust2 = "0"
+lzma-rust2 = "0.27"
+crc32fast = "1"
+unityfs.workspace = true
+unspiv-core.workspace = true
+unrealfs.workspace = true
+bink2.workspace = true
+rayon.workspace = true
+mimalloc.workspace = true
+regex = "1.12"
+encoding_rs = "0.8"
+yaml-rust2 = { version = "0.13", default-features = false }
+chardetng = "1"
+image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "tga", "tiff"] }
+texture2ddecoder = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+
+[dev-dependencies]
+png = "0.18"

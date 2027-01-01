@@ -1,0 +1,56 @@
+[package]
+name = "unspiv-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+flate2 = "1"
+lz4_flex = "1"
+tempfile = "3"
+unityfs = "0.1.5"
+unrealfs = "0.1.1"
+
+[[bin]]
+name = "unity_bundle"
+path = "fuzz_targets/unity_bundle.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "unity_serialized"
+path = "fuzz_targets/unity_serialized.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "unreal_pak"
+path = "fuzz_targets/unreal_pak.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "unreal_iostore"
+path = "fuzz_targets/unreal_iostore.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "unreal_usmap"
+path = "fuzz_targets/unreal_usmap.rs"
+test = false
+doc = false
+bench = false
+
+[profile.dev]
+opt-level = 1

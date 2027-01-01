@@ -1,0 +1,91 @@
+diff --git a/FBX/fbxFileLoader.pure.js b/FBX/fbxFileLoader.pure.js
+index 69aa16f683151cd75910763b8ac6cd3d1eda651c..9f49ef6f34221ea811ca646d613e5038bdd124de 100644
+--- a/FBX/fbxFileLoader.pure.js
++++ b/FBX/fbxFileLoader.pure.js
+@@ -1705,6 +1705,7 @@ export class FBXFileLoader {
+                 continue;
+             }
+             const morphTargetManager = new MorphTargetManager(scene);
++            morphTargetManager.areUpdatesFrozen = true;
+             morphTargetManager.optimizeInfluencers = false;
+             // Get preRotation matrix if the mesh had its positions baked
+             const deltaMatrix = mesh.metadata?.fbxGeometryDeltaMatrix ??
+@@ -1765,6 +1766,7 @@ export class FBXFileLoader {
+             }
+             if (morphTargetManager.numTargets > 0) {
+                 morphTargetManager.numMaxInfluencers = morphTargetManager.numTargets;
++                morphTargetManager.areUpdatesFrozen = false;
+                 mesh.morphTargetManager = morphTargetManager;
+             }
+         }
+diff --git a/FBX/interpreter/connections.js b/FBX/interpreter/connections.js
+index 2fa2a4df3deae532362546b8ba4af3b7706f54b9..945254c1f03a27b04feeabc54ff9f5a19a26b284 100644
+--- a/FBX/interpreter/connections.js
++++ b/FBX/interpreter/connections.js
+@@ -297,7 +297,15 @@ export function resolveConnections(doc) {
+             entry.accepted = true;
+         }
+     }
+-    return { objects, objectEntries, childrenOf, parentOf, connections, connectionEntries, diagnostics };
++    const modelParentOf = new Map();
++    const parentCounts = new Map();
++    for (const { type, childId, parentId } of connections) {
++        parentCounts.set(childId, (parentCounts.get(childId) ?? 0) + 1);
++        if (type === "OO" && !modelParentOf.has(childId) && objects.get(parentId)?.name === "Model") {
++            modelParentOf.set(childId, parentId);
++        }
++    }
++    return { objects, objectEntries, childrenOf, parentOf, modelParentOf, parentCounts, connections, connectionEntries, diagnostics };
+ }
+ /** Get all child objects of a given parent ID, optionally filtered by node name */
+ export function getChildren(map, parentId, nodeName) {
+diff --git a/FBX/interpreter/rig.js b/FBX/interpreter/rig.js
+index 19948ee8472998d9d2847bf2977a87c4aab36c26..835ce29509bf70837fc2202c39734fc731741f8b 100644
+--- a/FBX/interpreter/rig.js
++++ b/FBX/interpreter/rig.js
+@@ -199,8 +199,7 @@ function orderParentsBeforeChildren(modelIds, parentByModelId, sourceOrderByMode
+     return ordered;
+ }
+ function findModelParentId(modelId, objectMap) {
+-    const parentConnection = objectMap.connections.find((conn) => conn.type === "OO" && conn.childId === modelId && objectMap.objects.get(conn.parentId)?.name === "Model");
+-    return parentConnection?.parentId;
++    return objectMap.modelParentOf.get(modelId);
+ }
+ function choosePreferredBoneSource(sources) {
+     return (sources.find((bone) => bone.isCluster && bone.transformLinkMatrix) ??
+diff --git a/FBX/interpreter/sceneDiagnostics.js b/FBX/interpreter/sceneDiagnostics.js
+index 215cd887c9cb599f1b36452db0bf0b5681f0701c..95d5c93603b8190f7360e04afe5a1037c890a443 100644
+--- a/FBX/interpreter/sceneDiagnostics.js
++++ b/FBX/interpreter/sceneDiagnostics.js
+@@ -26,7 +26,7 @@ export function extractSceneDiagnostics(objectMap) {
+         message: diagnostic.message,
+         objectId: diagnostic.childId,
+         subType: diagnostic.reason,
+-        parentCount: diagnostic.childId === undefined ? undefined : objectMap.connections.filter((connection) => connection.childId === diagnostic.childId).length,
++        parentCount: diagnostic.childId === undefined ? undefined : (objectMap.parentCounts.get(diagnostic.childId) ?? 0),
+     }));
+     for (const [id, node] of Array.from(objectMap.objects)) {
+         const subType = getPropertyValue(node, 2) ?? "";
+@@ -73,7 +73,7 @@ function createObjectDiagnostic(objectMap, id, node, type, message) {
+         objectName: cleanFBXName(getPropertyValue(node, 1) ?? node.name),
+         nodeName: node.name,
+         subType: getPropertyValue(node, 2) ?? "",
+-        parentCount: objectMap.connections.filter((connection) => connection.childId === id).length,
++        parentCount: objectMap.parentCounts.get(id) ?? 0,
+         childCount: objectMap.childrenOf.get(id)?.length ?? 0,
+     };
+ }
+diff --git a/FBX/interpreter/skeleton.js b/FBX/interpreter/skeleton.js
+index cf9d4c375d38d268823a430cb5976c69bbe0f6da..499b53d845ace388d170b2d1ceb4c1d21e82e03e 100644
+--- a/FBX/interpreter/skeleton.js
++++ b/FBX/interpreter/skeleton.js
+@@ -222,8 +222,7 @@ function buildSkeletonParentMap(skeletonModelIds, objectMap) {
+     return parentByModelId;
+ }
+ function findModelParentId(modelId, objectMap) {
+-    const parentConnection = objectMap.connections.find((conn) => conn.type === "OO" && conn.childId === modelId && objectMap.objects.get(conn.parentId)?.name === "Model");
+-    return parentConnection?.parentId;
++    return objectMap.modelParentOf.get(modelId);
+ }
+ export function isSkeletonModel(modelNode) {
+     const subType = getPropertyValue(modelNode, 2);

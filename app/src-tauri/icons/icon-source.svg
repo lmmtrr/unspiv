@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4a4a4a"/>
+      <stop offset="1" stop-color="#141414"/>
+    </linearGradient>
+    <mask id="gaps" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <path d="M226.2 347L512 512L797.8 347M512 512L512 842" stroke="#000" stroke-width="26" fill="none"/>
+    </mask>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+  <g mask="url(#gaps)">
+    <polygon points="512,182 797.8,347 512,512 226.2,347" fill="#ffffff"/>
+    <polygon points="226.2,446 263.4,456.7 263.4,610.2 226.2,578" fill="#cfcfcf"/>
+    <polygon points="286.2,463.3 352,482.3 352,686.9 286.2,630" fill="#cfcfcf"/>
+    <polygon points="377.7,489.7 512,528.5 512,825.5 377.7,709.2" fill="#cfcfcf"/>
+    <polygon points="797.8,446 760.6,456.7 760.6,610.2 797.8,578" fill="#8f8f8f"/>
+    <polygon points="737.8,463.3 672,482.3 672,686.9 737.8,630" fill="#8f8f8f"/>
+    <polygon points="646.3,489.7 512,528.5 512,825.5 646.3,709.2" fill="#8f8f8f"/>
+  </g>
+</svg>

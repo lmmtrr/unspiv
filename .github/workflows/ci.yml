@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - "**/*.md"
+  pull_request:
+    paths-ignore:
+      - "**/*.md"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: oven-sh/setup-bun@v2.2.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@v2.9.3
+      - name: Install frontend dependencies
+        working-directory: app
+        run: bun install --frozen-lockfile
+      - name: Check frontend
+        working-directory: app
+        run: bun run check
+      - name: Test frontend
+        working-directory: app
+        run: bun run test
+      - name: Build frontend
+        working-directory: app
+        run: bun run build
+      - name: Test Rust workspace
+        run: cargo test --workspace --locked

@@ -1,0 +1,27 @@
+[package]
+name = "unspiv-core"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Scanning, dependency graph, catalog detectors and Unity / Unreal loaders of unspiv"
+
+[[bin]]
+name = "unspiv-cli"
+path = "src/bin/unspiv-cli/main.rs"
+
+[dependencies]
+unityfs.workspace = true
+unrealfs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rayon.workspace = true
+mimalloc.workspace = true
+crc32fast = "1.5"
+half = "2.7"
+image = "0.25"
+texture2ddecoder = "0.1"
+png = "0.18"
+clap = { version = "4.6", features = ["derive"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = ["Win32_Storage_FileSystem", "Win32_System_IO", "Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Threading"] }
