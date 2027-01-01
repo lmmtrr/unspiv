@@ -1,22 +1,21 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 use std::time::Instant;
 
-use rayon::prelude::*;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
-use unspiv_core::{Catalog, DepGraph, Listing, ScanOptions, ScanOutput, Scanner, is_scannable_file, scan_files, scan_paths_listed};
-use unspiv_core::env::clip_store::ClipStore;
+use unspiv_core::{Catalog, DepGraph, Listing, ScanOptions, Scanner, is_scannable_file, scan_files, scan_paths_listed};
 use unspiv_core::scan::{ListedFile, PackedSource, scan_packed};
 use unspiv_core::unity::{AssetFileDetector, Model2dDetector, Model3dDetector, UnityScanner, detect, is_builtin_key};
 use unspiv_core::unreal::{UnrealModelDetector, UnrealScanner, UnrealSpineDetector};
 use unspiv_core::unreal::variants::hide_pieces;
+use unspiv_core::workspace::{BuildOptions, Workspace, canonical, sibling_share_dirs, slash};
 
 use crate::drop::DropProgress;
 use crate::error::CommandError;
 use crate::unreal_pak::{Containers, Mounted};
-use super::{CatalogState, Workspace, is_animation_file, is_share_name, replace_pak_dir, slash};
+use super::{CatalogState, replace_pak_dir};
 use super::stage::remove_stage_dirs;
 
 #[derive(Serialize)]
@@ -162,7 +161,7 @@ pub(crate) fn open_blocking(app: &AppHandle, input: Vec<String>, listing: &Listi
     );
     let root = slash(&ws.graph.index.root.to_string_lossy());
     let mut folders = FolderTable::default();
-    let entries = ws.catalog.entries.iter().filter(|e| !detect::is_hidden(e)).map(|e| entry_view(&ws.graph, e, &mut folders)).collect();
+    let entries = ws.listed().map(|e| entry_view(&ws.graph, e, &mut folders)).collect();
     let folders = folders.names;
     let records = ws.graph.index.records.iter().map(|r| ws.graph.index.abs_path(r)).collect();
     let index = &ws.graph.index;
@@ -253,126 +252,14 @@ fn build_workspace(paths: &[String], mounted: Option<&Mounted>, cache_dir: Optio
         return Err(CommandError::CANCELLED.to_string());
     }
     progress.rest_from(scan_end);
-    let (graph, mut catalog, stats) = build_catalog(out, &paths, &shares, progress);
-    if files_only && mounted.is_none() {
-        detect::merge_models(&graph, &mut catalog.entries);
-    } else {
-        for dir in paths.iter().filter(|p| p.is_dir()).filter_map(|p| canonical(p)) {
-            detect::merge_folder_models(&graph, &mut catalog.entries, &dir);
-        }
-    }
-    let dropped_files: HashSet<PathBuf> = paths.iter().filter(|p| p.is_file()).filter_map(|p| canonical(p)).collect();
-    detect::hide_other_models(&mut catalog.entries, |e| dropped_files.contains(&graph.index.abs_path(&graph.index.records[e.root])));
-    progress.stage(0.45, 0.45);
-    disambiguate(&graph, &mut catalog);
-    let stats = ScanStats { millis: t.elapsed().as_millis() as u64, ..stats };
-    let index_file = cache_dir.filter(|_| mounted.is_none() && paths.iter().all(|p| p.is_dir())).map(|dir| unspiv_core::index::cache_file_in(&dir, &graph.index.root));
-    let clips = Arc::new(ClipStore::new(&graph.index, index_file));
-    let by_id = catalog.entries.iter().enumerate().map(|(i, e)| (e.id.clone(), i)).collect();
-    let has_unreal = graph.index.records.iter().any(|r| r.engine == unspiv_core::unreal::ENGINE_ID);
-    let packed_mappings = mounted.and_then(|m| unrealfs::find_mappings(&m.dir, 0));
-    let mappings = if has_unreal { packed_mappings.or_else(|| unrealfs::find_mappings(&graph.index.root, 3)) } else { None };
-    let loose = loose_records(&graph, &catalog, &paths);
-    let dropped = paths.iter().filter_map(|p| canonical(p)).collect();
-    Ok(Some((Workspace { graph, catalog, by_id, clips, names: OnceLock::new(), mappings, groups: OnceLock::new(), flat_models: OnceLock::new(), loose, dropped, shaped: HashSet::new() }, stats)))
-}
-
-fn loose_records(graph: &DepGraph, catalog: &Catalog, paths: &[PathBuf]) -> Vec<usize> {
-    let dropped: HashSet<PathBuf> = paths.iter().filter(|p| p.is_file()).filter_map(|p| canonical(p)).collect();
-    if dropped.is_empty() {
-        return Vec::new();
-    }
-    let reached: HashSet<usize> =
-        catalog.entries.iter().filter(|e| e.kind != detect::KIND_ASSETS).flat_map(|e| e.closure(graph).0).collect();
-    (0..graph.index.records.len())
-        .filter(|i| dropped.contains(&graph.index.abs_path(&graph.index.records[*i])))
-        .filter(|i| !reached.contains(i) && graph.index.records[*i].error.is_none() && !is_animation_file(&graph.index.records[*i]))
-        .collect()
-}
-
-fn build_catalog(out: ScanOutput, paths: &[PathBuf], shares: &[PathBuf], progress: &DropProgress) -> (DepGraph, Catalog, ScanStats) {
-    let errors = out.index.records.iter().filter(|r| r.error.is_some()).count();
-    let key_errors = out.index.records.iter().filter(|r| r.error.as_deref().is_some_and(unityfs::unitycn::is_key_error)).count();
-    let (files, scanned, cached) = (out.index.records.len(), out.scanned, out.reused);
-    progress.stage(0.0, 0.0);
-    let mut graph = DepGraph::build(out.index, is_builtin_key);
-    unspiv_core::unity::links::link_missing(&mut graph);
-    progress.stage(0.3, 0.3);
-    let mut catalog = Catalog::build(&graph, &[&Model3dDetector, &Model2dDetector, &UnrealModelDetector, &UnrealSpineDetector, &AssetFileDetector]);
-    if !shares.is_empty() {
-        catalog
-            .entries
-            .retain(|e| !shares.iter().any(|s| graph.index.abs_path(&graph.index.records[e.root]).starts_with(s)));
-    }
-    let dropped_files: Vec<PathBuf> = paths.iter().filter(|p| p.is_file()).filter_map(|p| canonical(p)).collect();
-    hide_pieces(&mut catalog.entries, |e| dropped_files.contains(&graph.index.abs_path(&graph.index.records[e.root])));
-    if !dropped_files.is_empty() {
-        let dropped_dirs: Vec<PathBuf> = paths.iter().filter(|p| p.is_dir()).filter_map(|p| canonical(p)).collect();
-        let is_dropped = |i: usize| dropped_files.contains(&graph.index.abs_path(&graph.index.records[i]));
-        let in_dirs = |i: usize| {
-            let abs = graph.index.abs_path(&graph.index.records[i]);
-            dropped_dirs.iter().any(|d| abs.starts_with(d))
-        };
-        let file_hit = catalog.entries.iter().any(|e| is_dropped(e.root));
-        catalog.entries = catalog
-            .entries
-            .par_iter()
-            .filter(|e| in_dirs(e.root) || if file_hit { is_dropped(e.root) } else { e.closure(&graph).0.into_iter().any(is_dropped) })
-            .cloned()
-            .collect();
-    }
-    (graph, catalog, ScanStats { files, scanned, cached, errors, key_errors, millis: 0 })
-}
-
-fn canonical(p: &Path) -> Option<PathBuf> {
-    std::fs::canonicalize(p).ok().map(|p| PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\")))
-}
-
-fn sibling_share_dirs(paths: &[PathBuf]) -> Vec<PathBuf> {
-    let dropped: Vec<PathBuf> = paths.iter().filter_map(|p| canonical(p)).collect();
-    let mut out: Vec<PathBuf> = Vec::new();
-    for p in &dropped {
-        let dir = if p.is_file() { p.parent() } else { Some(p.as_path()) };
-        let Some(dir) = dir else { continue };
-        let Some(parent) = dir.parent() else { continue };
-        let Ok(entries) = std::fs::read_dir(parent) else { continue };
-        for entry in entries.flatten() {
-            let share = parent.join(entry.file_name());
-            if is_share_name(&entry.file_name().to_string_lossy())
-                && share.is_dir()
-                && share != dir
-                && !dropped.iter().any(|d| share.starts_with(d))
-                && !out.contains(&share)
-            {
-                out.push(share);
-            }
-        }
-    }
-    out
-}
-
-fn disambiguate(graph: &DepGraph, catalog: &mut Catalog) {
-    let keys: Vec<(String, String, i32)> =
-        catalog.entries.par_iter().map(|e| (folder_of(graph, e.root), e.name.clone(), e.object.as_ref().map_or(-1, |o| o.class_id))).collect();
-    let mut count: HashMap<&(String, String, i32), usize> = HashMap::new();
-    for k in &keys {
-        *count.entry(k).or_default() += 1;
-    }
-    for (e, k) in catalog.entries.iter_mut().zip(&keys) {
-        if count[k] > 1 {
-            let file = graph.index.records[e.root].file_name();
-            let tag = unspiv_core::naming::hash32(file).map(|h| h[..8].to_string()).unwrap_or_else(|| file.to_string());
-            e.name = format!("{} ({})", e.name, tag);
-        }
-    }
-}
-
-fn folder_of(graph: &DepGraph, i: usize) -> String {
-    let abs = slash(&graph.index.abs_path(&graph.index.records[i]).to_string_lossy());
-    match abs.rfind('/') {
-        Some(p) => abs[..=p].to_string(),
-        None => abs,
-    }
+    let options = BuildOptions {
+        files_only: files_only && mounted.is_none(),
+        index_dir: cache_dir.filter(|_| mounted.is_none() && paths.iter().all(|p| p.is_dir())),
+        packed_dir: mounted.map(|m| m.dir.as_path()),
+    };
+    let (workspace, stats) = Workspace::build(out, &paths, &shares, options, &|at| progress.stage(at, at));
+    let stats = ScanStats { files: stats.files, scanned: stats.scanned, cached: stats.cached, errors: stats.errors, key_errors: stats.key_errors, millis: t.elapsed().as_millis() as u64 };
+    Ok(Some((workspace, stats)))
 }
 
 #[derive(Default)]

@@ -4,10 +4,10 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use rayon::prelude::*;
-use unspiv_core::catalog::natural_cmp;
+use crate::catalog::natural_cmp;
 use crate::scenes::get_model_group_key;
 
-pub(crate) fn is_definitely_not_unity_bundle(path: &Path) -> bool {
+pub fn is_definitely_not_unity_bundle(path: &Path) -> bool {
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         let ext_lower = ext.to_lowercase();
         match ext_lower.as_str() {
@@ -30,7 +30,7 @@ pub(crate) fn is_definitely_not_unity_bundle(path: &Path) -> bool {
 
 const UGUI_CLASSES: [i32; 8] = [1, 28, 74, 114, 115, 213, 224, 687078895];
 
-pub(crate) fn write_ugui_meta(source: &Path, bundle_path: &Path, out_dir: &Path) -> Result<bool, String> {
+pub fn write_ugui_meta(source: &Path, bundle_path: &Path, out_dir: &Path) -> Result<bool, String> {
     let asset_manager = unityfs::AssetManager::open_classes(source, &UGUI_CLASSES)?;
     let mut rect_transforms = std::collections::BTreeMap::new();
     let mut go_names = std::collections::BTreeMap::new();
@@ -382,7 +382,7 @@ fn sprite_clip_keys(clip: &unityfs::value::UnityValue, sprite_names: &std::colle
     Some(keys)
 }
 
-pub(crate) fn is_unity_bundle_file(path: &Path) -> bool {
+pub fn is_unity_bundle_file(path: &Path) -> bool {
     let Ok(mut f) = fs::File::open(path) else {
         return false;
     };
@@ -393,7 +393,7 @@ pub(crate) fn is_unity_bundle_file(path: &Path) -> bool {
     }
 }
 
-pub(crate) fn find_unity_bundles(files: &[PathBuf]) -> HashSet<PathBuf> {
+pub fn find_unity_bundles(files: &[PathBuf]) -> HashSet<PathBuf> {
     files
         .par_iter()
         .filter(|p| !is_definitely_not_unity_bundle(p) && is_unity_bundle_file(p))
@@ -401,15 +401,15 @@ pub(crate) fn find_unity_bundles(files: &[PathBuf]) -> HashSet<PathBuf> {
         .collect()
 }
 
-pub(crate) fn extract_unity_bundle(bundle_path: &Path, out_dir: &Path) -> bool {
+pub fn extract_unity_bundle(bundle_path: &Path, out_dir: &Path) -> bool {
     extract_unity_bundle_as(bundle_path, bundle_path, out_dir)
 }
 
-pub(crate) fn extract_unity_bundle_as(bundle_path: &Path, name_path: &Path, out_dir: &Path) -> bool {
+pub fn extract_unity_bundle_as(bundle_path: &Path, name_path: &Path, out_dir: &Path) -> bool {
     extract_unity_bundle_with_progress(bundle_path, name_path, out_dir, None, &mut |_, _| {})
 }
 
-pub(crate) fn extract_unity_bundle_with_progress(bundle_path: &Path, name_path: &Path, out_dir: &Path, wanted: Option<&HashSet<(String, i64)>>, on_progress: &mut dyn FnMut(usize, usize)) -> bool {
+pub fn extract_unity_bundle_with_progress(bundle_path: &Path, name_path: &Path, out_dir: &Path, wanted: Option<&HashSet<(String, i64)>>, on_progress: &mut dyn FnMut(usize, usize)) -> bool {
     if let Err(e) = unityfs::extract_unity_assets_from_path_with_progress(bundle_path, out_dir, wanted, on_progress) {
         applog!("Failed to extract Unity assets from {:?}: {}", name_path, e);
         return false;
@@ -420,7 +420,7 @@ pub(crate) fn extract_unity_bundle_with_progress(bundle_path: &Path, name_path: 
     true
 }
 
-pub(crate) fn extract_unity_bytes(bytes: Vec<u8>, name_path: &Path, out_dir: &Path) -> bool {
+pub fn extract_unity_bytes(bytes: Vec<u8>, name_path: &Path, out_dir: &Path) -> bool {
     let staged = out_dir.with_extension("download");
     if let Err(e) = fs::write(&staged, &bytes) {
         applog!("Failed to stage downloaded bundle {:?}: {}", name_path, e);
@@ -432,7 +432,7 @@ pub(crate) fn extract_unity_bytes(bytes: Vec<u8>, name_path: &Path, out_dir: &Pa
     extracted
 }
 
-pub(crate) fn has_model_files(files: &[PathBuf]) -> bool {
+pub fn has_model_files(files: &[PathBuf]) -> bool {
     files.iter().any(|p| {
         let name = p
             .file_name()
@@ -442,7 +442,7 @@ pub(crate) fn has_model_files(files: &[PathBuf]) -> bool {
     })
 }
 
-pub(crate) fn copy_relative(src_root: &Path, files: &[PathBuf], dest_root: &Path) -> bool {
+pub fn copy_relative(src_root: &Path, files: &[PathBuf], dest_root: &Path) -> bool {
     let mut copied = false;
     for file_path in files {
         let Ok(rel_path) = file_path.strip_prefix(src_root) else {
@@ -459,7 +459,7 @@ pub(crate) fn copy_relative(src_root: &Path, files: &[PathBuf], dest_root: &Path
     copied
 }
 
-pub(crate) fn stage_directory(dir: &Path, files: Vec<PathBuf>, bundles: &HashSet<PathBuf>, dest: &Path, cancel: &AtomicBool) -> bool {
+pub fn stage_directory(dir: &Path, files: Vec<PathBuf>, bundles: &HashSet<PathBuf>, dest: &Path, cancel: &AtomicBool) -> bool {
     let mut added = false;
     for bundle_path in bundles {
         if cancel.load(Ordering::Relaxed) {

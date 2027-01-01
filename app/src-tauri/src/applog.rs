@@ -38,6 +38,7 @@ fn claim(dir: &Path) -> Option<(File, PathBuf)> {
 }
 
 pub(crate) fn init(dir: &Path) -> Option<PathBuf> {
+    unspiv_core::log::set_sink(write_line);
     std::fs::create_dir_all(dir).ok()?;
     let (file, path) = claim(dir)?;
     SINK.set(Mutex::new(Sink { file, written: 0 })).ok()?;

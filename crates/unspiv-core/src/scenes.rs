@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use unspiv_core::catalog::natural_cmp;
-use unspiv_core::list_files;
-use unspiv_core::scan::{ListedFile, list_file_entries};
+use crate::catalog::natural_cmp;
+use crate::list_files;
+use crate::scan::{ListedFile, list_file_entries};
 
 #[derive(serde::Serialize, Clone)]
-pub(crate) struct SceneData {
+pub struct SceneData {
     name: String,
     #[serde(rename = "mainExt")]
     main_ext: String,
@@ -25,40 +25,40 @@ pub(crate) struct SceneData {
 
 const MODEL_FILE_SUFFIXES: &[&str] = &[".model3.json", ".model.json", ".meta.json", ".skel", ".atlas", ".moc3", ".moc", ".json"];
 
-pub(crate) fn model_file_key(path: &Path) -> Option<String> {
+pub fn model_file_key(path: &Path) -> Option<String> {
     let name = path.file_name()?.to_string_lossy().to_lowercase();
     MODEL_FILE_SUFFIXES.iter().find_map(|s| name.find(s).filter(|&i| i > 0).map(|i| name[..i].to_string()))
 }
 
 impl SceneData {
-    pub(crate) fn name(&self) -> &str {
+    pub fn name(&self) -> &str {
         &self.name
     }
 
-    pub(crate) fn set_root(&mut self, root: String) {
+    pub fn set_root(&mut self, root: String) {
         self.root = Some(root);
     }
 
-    pub(crate) fn root(&self) -> Option<&str> {
+    pub fn root(&self) -> Option<&str> {
         self.root.as_deref()
     }
 
-    pub(crate) fn same_scene(&self, other: &SceneData) -> bool {
+    pub fn same_scene(&self, other: &SceneData) -> bool {
         self.root == other.root && self.name == other.name && self.main_ext == other.main_ext
     }
 
-    pub(crate) fn main_path(&self) -> String {
+    pub fn main_path(&self) -> String {
         format!("{}{}", self.name, self.main_ext)
     }
 
-    pub(crate) fn matches_file_key(&self, key: &str) -> bool {
+    pub fn matches_file_key(&self, key: &str) -> bool {
         let name = self.name.rsplit('/').next().unwrap_or(&self.name).to_lowercase();
         let dotted = format!("{key}.");
         name == key || self.files.iter().map(|f| f.to_lowercase()).any(|f| f == key || f.starts_with(&dotted))
     }
 }
 
-pub(crate) fn get_model_group_key(path: &Path) -> String {
+pub fn get_model_group_key(path: &Path) -> String {
     let mut stem = path
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
@@ -157,7 +157,7 @@ pub(crate) fn get_model_group_key(path: &Path) -> String {
     }
 }
 
-pub(crate) fn is_live2d_texture_name(name: &str) -> bool {
+pub fn is_live2d_texture_name(name: &str) -> bool {
     let name_lower = name.to_lowercase();
     if !name_lower.ends_with(".png") {
         return false;
@@ -174,7 +174,7 @@ pub(crate) fn is_live2d_texture_name(name: &str) -> bool {
     !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit())
 }
 
-pub(crate) fn move_into_subdir(dir: &Path, sub: &str, filename: &str) -> bool {
+pub fn move_into_subdir(dir: &Path, sub: &str, filename: &str) -> bool {
     let src = dir.join(filename);
     let dest_dir = dir.join(sub);
     let dest = dest_dir.join(filename);
@@ -196,7 +196,7 @@ fn loose_file_key(name: &str) -> String {
     key.replace("exp3exp3", "exp3")
 }
 
-pub(crate) fn repair_model3_references(dir: &Path) {
+pub fn repair_model3_references(dir: &Path) {
     let names: Vec<String> = fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.path().is_file()).filter_map(|e| e.file_name().into_string().ok()).collect();
     let mut by_key: HashMap<String, Vec<&String>> = HashMap::new();
     for name in &names {
@@ -248,7 +248,7 @@ pub(crate) fn repair_model3_references(dir: &Path) {
     }
 }
 
-pub(crate) fn sort_live2d_files(root: &Path) {
+pub fn sort_live2d_files(root: &Path) {
     let mut by_dir: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();
     for file in list_files(root) {
         if let (Some(dir), Some(name)) = (file.parent(), file.file_name().and_then(|n| n.to_str())) {
@@ -303,7 +303,7 @@ fn sort_model3_files(dir: &Path, names: &[String]) {
     }
 }
 
-pub(crate) fn auto_generate_model3_json(
+pub fn auto_generate_model3_json(
     dir: &Path,
     moc_file_name: &str,
     moc_stem: &str,
@@ -402,7 +402,7 @@ pub(crate) fn auto_generate_model3_json(
     Ok(())
 }
 
-pub(crate) fn auto_generate_model_v2_json(
+pub fn auto_generate_model_v2_json(
     dir: &Path,
     moc_file_name: &str,
     moc_stem: &str,
@@ -485,7 +485,7 @@ pub(crate) fn auto_generate_model_v2_json(
     Ok(())
 }
 
-pub(crate) fn v2_model_json_has_motions(path: &Path) -> bool {
+pub fn v2_model_json_has_motions(path: &Path) -> bool {
     let Ok(content) = fs::read_to_string(path) else {
         return false;
     };
@@ -503,7 +503,7 @@ pub(crate) fn v2_model_json_has_motions(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-pub(crate) fn find_relative_files_by_suffix(dir: &Path, suffix: &str) -> Vec<String> {
+pub fn find_relative_files_by_suffix(dir: &Path, suffix: &str) -> Vec<String> {
     let suffix_lower = suffix.to_lowercase();
     let mut result: Vec<String> = list_files(dir)
         .into_iter()
@@ -518,7 +518,7 @@ pub(crate) fn find_relative_files_by_suffix(dir: &Path, suffix: &str) -> Vec<Str
     result
 }
 
-pub(crate) fn normalize_path_key(path: &Path) -> String {
+pub fn normalize_path_key(path: &Path) -> String {
     let mut parts: Vec<String> = Vec::new();
     for component in path.components() {
         match component {
@@ -532,7 +532,7 @@ pub(crate) fn normalize_path_key(path: &Path) -> String {
     parts.join("/")
 }
 
-pub(crate) fn find_ancestor_v2_model_json(dir_path: &Path, base_path: &Path, moc_path: &Path) -> Option<PathBuf> {
+pub fn find_ancestor_v2_model_json(dir_path: &Path, base_path: &Path, moc_path: &Path) -> Option<PathBuf> {
     const MAX_SETTINGS_BYTES: u64 = 1 << 20;
     let moc_key = normalize_path_key(moc_path);
     let mut current = dir_path.parent();
@@ -590,7 +590,7 @@ pub(crate) fn find_ancestor_v2_model_json(dir_path: &Path, base_path: &Path, moc
     None
 }
 
-pub(crate) fn is_valid_v2_model_json(path: &Path) -> bool {
+pub fn is_valid_v2_model_json(path: &Path) -> bool {
     if !path.exists() {
         return false;
     }
@@ -608,7 +608,7 @@ pub(crate) fn is_valid_v2_model_json(path: &Path) -> bool {
     false
 }
 
-pub(crate) fn process_files(dir_path: &Path, base_path: &Path, merge_sequential: bool) -> Result<Vec<SceneData>, String> {
+pub fn process_files(dir_path: &Path, base_path: &Path, merge_sequential: bool) -> Result<Vec<SceneData>, String> {
     let names: Vec<String> = fs::read_dir(dir_path)
         .map_err(|e| e.to_string())?
         .filter_map(Result::ok)
@@ -875,7 +875,7 @@ fn process_file_names(dir_path: &Path, base_path: &Path, merge_sequential: bool,
     Ok(file_groups)
 }
 
-pub(crate) fn with_prefix<'a>(sorted: &'a [(&'a str, &'a str)], prefix: &'a str) -> impl Iterator<Item = (&'a str, &'a str)> + 'a {
+pub fn with_prefix<'a>(sorted: &'a [(&'a str, &'a str)], prefix: &'a str) -> impl Iterator<Item = (&'a str, &'a str)> + 'a {
     let start = sorted.partition_point(|(k, _)| *k < prefix);
     sorted[start..].iter().copied().take_while(move |(k, _)| k.starts_with(prefix))
 }
@@ -905,11 +905,11 @@ fn chosen_spine_files(dir: &Path, wanted: Option<&str>) -> Option<HashSet<String
     (!chosen.is_empty()).then(|| chosen.into_iter().flat_map(|s| spine_files(dir, s)).collect())
 }
 
-pub(crate) fn has_spine_images(dir: &Path, wanted: Option<&str>) -> bool {
+pub fn has_spine_images(dir: &Path, wanted: Option<&str>) -> bool {
     chosen_spine_files(dir, wanted).is_some_and(|files| files.iter().filter(|f| f.ends_with(".png")).all(|f| dir.join(f).exists()))
 }
 
-pub(crate) fn remove_unused_images(dir: &Path, wanted: Option<&str>) {
+pub fn remove_unused_images(dir: &Path, wanted: Option<&str>) {
     let Some(files) = chosen_spine_files(dir, wanted) else { return };
     let pages: Vec<&str> = files.iter().filter_map(|f| f.strip_suffix(".png")).collect();
     for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -921,7 +921,7 @@ pub(crate) fn remove_unused_images(dir: &Path, wanted: Option<&str>) {
     }
 }
 
-pub(crate) fn remove_other_spines(dir: &Path, wanted: &str) {
+pub fn remove_other_spines(dir: &Path, wanted: &str) {
     let Ok(mut scenes) = process_directory(dir, dir, false) else { return };
     add_extra_scene(&mut scenes, wanted);
     let is_wanted = |s: &&SceneData| s.name.to_lowercase() == wanted.to_lowercase();
@@ -935,7 +935,7 @@ pub(crate) fn remove_other_spines(dir: &Path, wanted: &str) {
     }
 }
 
-pub(crate) fn add_extra_scene(scenes: &mut Vec<SceneData>, wanted: &str) {
+pub fn add_extra_scene(scenes: &mut Vec<SceneData>, wanted: &str) {
     let stem = |name: &str| name.rsplit('/').next().unwrap_or(name).to_lowercase();
     let wanted = wanted.to_lowercase();
     if scenes.iter().any(|s| stem(&s.name) == wanted) {
@@ -948,7 +948,7 @@ pub(crate) fn add_extra_scene(scenes: &mut Vec<SceneData>, wanted: &str) {
     scenes.extend(found);
 }
 
-pub(crate) fn find_extra_files(
+pub fn find_extra_files(
     base_name_lower: &str,
     suffix: &str,
     sorted_files: &[(&str, &str)],
@@ -979,7 +979,7 @@ pub(crate) fn find_extra_files(
     extra_files
 }
 
-pub(crate) fn process_directory(dir_path: &Path, base_path: &Path, merge_sequential: bool) -> Result<Vec<SceneData>, String> {
+pub fn process_directory(dir_path: &Path, base_path: &Path, merge_sequential: bool) -> Result<Vec<SceneData>, String> {
     process_listed(dir_path, base_path, merge_sequential, &list_file_entries(dir_path))
 }
 
@@ -988,7 +988,7 @@ fn may_start_scene(name: &str) -> bool {
     lower.contains(".atlas") || lower.contains(".moc") || lower.ends_with("meta.json")
 }
 
-pub(crate) fn process_listed(dir_path: &Path, base_path: &Path, merge_sequential: bool, files: &[ListedFile]) -> Result<Vec<SceneData>, String> {
+pub fn process_listed(dir_path: &Path, base_path: &Path, merge_sequential: bool, files: &[ListedFile]) -> Result<Vec<SceneData>, String> {
     let scene_dirs: HashSet<&Path> = files
         .iter()
         .filter(|f| f.path.file_name().and_then(|n| n.to_str()).is_some_and(may_start_scene))

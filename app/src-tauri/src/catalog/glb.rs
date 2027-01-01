@@ -1,14 +1,11 @@
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Instant;
+use std::path::PathBuf;
 
-use rayon::prelude::*;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use tauri::ipc::{Channel, InvokeBody};
 use unspiv_core::env::pose::{PoseRequest, UnityPose};
+use unspiv_core::export::glb::{unused_glb_path, write_glbs};
 use unspiv_core::unity::detect;
 
 use crate::error::CommandError;
@@ -27,8 +24,6 @@ pub struct GlbExportResult {
     written: usize,
     failed: Vec<String>,
 }
-
-const GLB_PARALLEL: usize = 4;
 
 enum GlbSource {
     Unity(Vec<PathBuf>, Vec<bool>),
@@ -64,77 +59,22 @@ pub async fn catalog_export_glb(
     let dest = PathBuf::from(dest).join(detect::KIND_MODEL3D);
     let job = ExportJob::start(job);
     crate::activity::spawn_blocking(move || {
-        let cancel = &job.cancel;
-        let t = Instant::now();
-        let total = jobs.len();
-        let done = AtomicUsize::new(0);
-        let reserved: Mutex<HashSet<PathBuf>> = Mutex::new(HashSet::new());
-        let failed: Mutex<Vec<String>> = Mutex::new(Vec::new());
-        let _ = on_progress.send(ExportProgress { done: 0, total });
-        let pool = unspiv_core::scan::worker_pool().num_threads(GLB_PARALLEL.min(rayon::current_num_threads()).max(1)).build().map_err(|e| e.to_string())?;
-        let written = pool.install(|| {
-            jobs.par_iter()
-                .filter(|(name, source)| {
-                    if cancel.load(Ordering::Relaxed) {
-                        return false;
-                    }
-                    let started = Instant::now();
-                    let trips = unityfs::pressure::trips();
-                    let result = std::panic::catch_unwind(|| match source {
-                        GlbSource::Unity(paths, parts) => unspiv_core::env::glb::build_glb_from_paths(paths, parts, maps.unwrap_or(true)),
-                        GlbSource::Unreal(files) => crate::unreal_glb::build_unreal_glb(files, mappings.as_deref(), maps.unwrap_or(true), &UnrealPose::default(), None),
-                    })
-                    .unwrap_or_else(|_| Err("panicked".into()))
-                    .and_then(|bytes| crate::resources::check_trips(trips).map(|_| bytes).map_err(String::from));
-                    let ok = match result {
-                        Ok(bytes) => {
-                            let path = {
-                                let mut reserved = reserved.lock().unwrap();
-                                let path = unused_glb_path(&dest, name, &reserved);
-                                reserved.insert(path.clone());
-                                path
-                            };
-                            let _ = std::fs::create_dir_all(&dest);
-                            match std::fs::write(&path, &bytes) {
-                                Ok(()) => {
-                                    eprintln!("[catalog] glb {}: {} KB in {} ms", name, bytes.len() / 1024, started.elapsed().as_millis());
-                                    true
-                                }
-                                Err(err) => {
-                                    applog!("[catalog] glb write {}: {}", path.display(), err);
-                                    false
-                                }
-                            }
-                        }
-                        Err(err) => {
-                            applog!("[catalog] glb {}: {}", name, err);
-                            false
-                        }
-                    };
-                    if !ok {
-                        failed.lock().unwrap().push(name.clone());
-                    }
-                    let _ = on_progress.send(ExportProgress { done: done.fetch_add(1, Ordering::Relaxed) + 1, total });
-                    ok
-                })
-                .count()
-        });
-        eprintln!("[catalog] glb: {} / {} models in {} ms", written, total, t.elapsed().as_millis());
-        Ok(GlbExportResult { written, failed: failed.into_inner().unwrap() })
+        let build = |source: &GlbSource| {
+            let trips = unityfs::pressure::trips();
+            let bytes = match source {
+                GlbSource::Unity(paths, parts) => unspiv_core::env::glb::build_glb_from_paths(paths, parts, maps.unwrap_or(true)),
+                GlbSource::Unreal(files) => crate::unreal_glb::build_unreal_glb(files, mappings.as_deref(), maps.unwrap_or(true), &UnrealPose::default(), None),
+            }?;
+            crate::resources::check_trips(trips).map(|_| bytes).map_err(String::from)
+        };
+        let report = |done, total| {
+            let _ = on_progress.send(ExportProgress { done, total });
+        };
+        let (written, failed) = write_glbs(&jobs, &dest, &build, &report, &job.cancel)?;
+        Ok(GlbExportResult { written, failed })
     })
     .await
     .map_err(|e| e.to_string())?
-}
-
-fn unused_glb_path(dest: &Path, name: &str, reserved: &HashSet<PathBuf>) -> PathBuf {
-    let name = super::export::folder_name(name);
-    let mut path = dest.join(format!("{}.glb", name));
-    let mut n = 2;
-    while reserved.contains(&path) || path.exists() {
-        path = dest.join(format!("{} ({}).glb", name, n));
-        n += 1;
-    }
-    path
 }
 
 #[tauri::command]

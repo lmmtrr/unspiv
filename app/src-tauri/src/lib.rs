@@ -27,20 +27,19 @@ mod loader;
 mod error;
 mod psd;
 mod resources;
-mod scenes;
 mod seven_zip;
 mod stoppable;
 mod storage;
 mod temp;
 mod texture_links;
 mod tools;
-mod unity_stage;
 mod unitypackage;
 mod unity_project;
 mod unity_yaml;
 mod zip_names;
 
 use tauri::{AppHandle, Manager, RunEvent};
+pub(crate) use unspiv_core::{scenes, unity_stage};
 
 use crate::error::CommandError;
 use crate::storage::load_settings;

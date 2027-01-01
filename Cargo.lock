@@ -5224,6 +5224,7 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "tempfile",
  "texture2ddecoder",
  "unityfs",
  "unrealfs",

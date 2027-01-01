@@ -1,41 +1,41 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use unspiv_core::unity::detect;
+use crate::unity::detect;
 
-use super::Workspace;
+use crate::workspace::Workspace;
 use super::stage::StagePlan;
 
-pub(super) enum ExportSource {
+pub enum ExportSource {
     Unity,
     UnityClips(String),
     UnrealFile,
     UnrealAsset(String),
 }
 
-pub(super) enum ModelSource {
+pub enum ModelSource {
     Unity(StagePlan),
     Unreal(String, Vec<(String, PathBuf)>),
 }
 
-pub(super) struct ModelExport {
-    pub(super) folder: &'static str,
-    pub(super) name: String,
-    pub(super) source: ModelSource,
+pub struct ModelExport {
+    pub folder: &'static str,
+    pub name: String,
+    pub source: ModelSource,
 }
 
-pub(super) struct ExportItem {
-    pub(super) folder: &'static str,
-    pub(super) path: PathBuf,
-    pub(super) source: ExportSource,
-    pub(super) objects: Option<HashMap<String, HashSet<i64>>>,
-    pub(super) deps: Vec<PathBuf>,
-    pub(super) name_sources: Vec<PathBuf>,
-    pub(super) json: bool,
+pub struct ExportItem {
+    pub folder: &'static str,
+    pub path: PathBuf,
+    pub source: ExportSource,
+    pub objects: Option<HashMap<String, HashSet<i64>>>,
+    pub deps: Vec<PathBuf>,
+    pub name_sources: Vec<PathBuf>,
+    pub json: bool,
 }
 
 impl ExportItem {
-    pub(super) fn place_in(&self, root: &Path) -> PathBuf {
+    pub fn place_in(&self, root: &Path) -> PathBuf {
         let rel = self.path.strip_prefix(root).map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(self.path.file_name().unwrap_or_default()));
         match &self.source {
             ExportSource::UnityClips(name) => rel.with_file_name(name),
@@ -45,12 +45,12 @@ impl ExportItem {
 }
 
 #[derive(Default)]
-pub(super) struct ExportFiles {
-    pub(super) folder: &'static str,
-    pub(super) models: Vec<ModelExport>,
-    pub(super) list: Vec<ExportItem>,
-    pub(super) seen: HashMap<(&'static str, PathBuf), usize>,
-    pub(super) mappings: Option<PathBuf>,
+pub struct ExportFiles {
+    pub folder: &'static str,
+    pub models: Vec<ModelExport>,
+    pub list: Vec<ExportItem>,
+    pub seen: HashMap<(&'static str, PathBuf), usize>,
+    pub mappings: Option<PathBuf>,
 }
 
 impl ExportFiles {
@@ -62,13 +62,13 @@ impl ExportFiles {
         &mut self.list[i]
     }
 
-    pub(super) fn push(&mut self, path: PathBuf, source: ExportSource) -> &mut ExportItem {
+    pub fn push(&mut self, path: PathBuf, source: ExportSource) -> &mut ExportItem {
         let item = self.item(path, source, None);
         item.objects = None;
         item
     }
 
-    pub(super) fn push_object(&mut self, path: PathBuf, file: &str, path_id: i64, deps: Vec<PathBuf>) {
+    pub fn push_object(&mut self, path: PathBuf, file: &str, path_id: i64, deps: Vec<PathBuf>) {
         let item = self.item(path, ExportSource::Unity, Some(HashMap::new()));
         item.json = true;
         if let Some(objects) = item.objects.as_mut() {
@@ -79,7 +79,7 @@ impl ExportFiles {
         }
     }
 
-    pub(super) fn add_records(&mut self, ws: &Workspace, e: &unspiv_core::CatalogEntry, records: Vec<usize>, name_clips: bool) {
+    pub fn add_records(&mut self, ws: &Workspace, e: &crate::CatalogEntry, records: Vec<usize>, name_clips: bool) {
         let index = &ws.graph.index;
         for i in records {
             let abs = if name_clips { e.path_of(index, i) } else { index.abs_path(&index.records[i]) };
@@ -89,7 +89,7 @@ impl ExportFiles {
                 }
             } else {
                 let record = &index.records[i];
-                let sources = if name_clips && record.has_type("AnimationClip") { unspiv_core::unity::clip_name_sources(&ws.graph, i).into_iter().map(|s| index.abs_path(&index.records[s])).collect() } else { Vec::new() };
+                let sources = if name_clips && record.has_type("AnimationClip") { crate::unity::clip_name_sources(&ws.graph, i).into_iter().map(|s| index.abs_path(&index.records[s])).collect() } else { Vec::new() };
                 let item = self.push(abs, ExportSource::Unity);
                 if i == e.root && e.kind == detect::KIND_ASSETS {
                     item.json = true;
