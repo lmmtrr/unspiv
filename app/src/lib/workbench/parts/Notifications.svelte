@@ -1,5 +1,5 @@
 <script>
-  import { getNotifications } from '../services/notifications.svelte.js';
+  import { getNotifications, holdNotification, releaseNotification } from '../services/notifications.svelte.js';
   import { fly } from 'svelte/transition';
 
   const notifications = getNotifications();
@@ -10,6 +10,9 @@
     <div
       class="notification {notification.type}"
       role="alert"
+      data-no-transform
+      onmouseenter={() => holdNotification(notification.id)}
+      onmouseleave={() => releaseNotification(notification.id)}
       in:fly={{ x: 40, duration: 300 }}
       out:fly={{ opacity: 0, duration: 300 }}
     >
@@ -80,6 +83,10 @@
   }
 
   .notification-message {
+    min-width: 0;
     line-height: 1.4;
+    overflow-wrap: anywhere;
+    user-select: text;
+    cursor: text;
   }
 </style>
