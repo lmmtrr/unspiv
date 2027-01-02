@@ -223,6 +223,13 @@ mod system {
         }
     }
 
+    fn assign_alone(pid: u32, limit: u64) -> Result<(), String> {
+        let job = job(JOB_OBJECT_LIMIT_PROCESS_MEMORY, limit)?;
+        let result = assign(job, pid);
+        unsafe { CloseHandle(job) };
+        result
+    }
+
     fn processes() -> Vec<(u32, u32)> {
         let mut found = Vec::new();
         unsafe {
@@ -246,7 +253,7 @@ mod system {
         let job = job(JOB_OBJECT_LIMIT_JOB_MEMORY, limit)?;
         assign(job, root)?;
         for (pid, _) in processes().into_iter().filter(|(_, parent)| *parent == root) {
-            if let Err(e) = assign(job, pid) {
+            if let Err(e) = assign(job, pid).or_else(|_| assign_alone(pid, limit)) {
                 applog!("[resources] webview process {} is not limited: {}", pid, e);
             }
         }
@@ -280,6 +287,28 @@ mod system {
             let limited = limit_process_tree(child.id(), LIMIT);
             child.kill().unwrap();
             child.wait().unwrap();
+            limited.unwrap();
+        }
+
+        #[test]
+        fn a_process_of_another_job_can_be_limited() {
+            let start = || std::process::Command::new("ping").args(["-n", "30", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+            let (mut root, mut child) = (start(), start());
+            let shared = job(JOB_OBJECT_LIMIT_JOB_MEMORY, LIMIT).unwrap();
+            let other = job(JOB_OBJECT_LIMIT_JOB_MEMORY, LIMIT).unwrap();
+            let prepared = assign(shared, root.id()).and_then(|_| assign(other, child.id()));
+            let joined = assign(shared, child.id());
+            let limited = assign_alone(child.id(), LIMIT);
+            for process in [&mut root, &mut child] {
+                process.kill().unwrap();
+                process.wait().unwrap();
+            }
+            unsafe {
+                CloseHandle(shared);
+                CloseHandle(other);
+            }
+            prepared.unwrap();
+            assert!(joined.is_err());
             limited.unwrap();
         }
 
