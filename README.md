@@ -4,15 +4,6 @@
 
 A desktop app for browsing, viewing, and exporting Unity and Unreal Engine assets, Spine animations, and Live2D models. It also reads many other formats, including 3D files, images, audio, video, fonts, and text. See [Supported Formats](#-supported-formats) for the full list.
 
-- [Getting Started](#-getting-started)
-- [Keyboard and Mouse](#%EF%B8%8F-keyboard-and-mouse)
-- [Exporting](#-exporting)
-- [Comparing with an Older Version](#-comparing-with-an-older-version)
-- [Picking Meshes, Parts, and Parameters](#%EF%B8%8F-picking-meshes-parts-and-parameters)
-- [Supported Formats](#-supported-formats)
-- [Development](#-development)
-- [Third-Party Software](#-third-party-software)
-
 ## 🏁 Getting Started
 
 1. Download the app for your system from [Releases](https://github.com/lmmtrr/unspiv/releases).
@@ -117,8 +108,8 @@ The **Compare with an older version folder** command shows what changed between 
 
 **🧊 3D**
 
-- **Unity**: AssetBundles, serialized files, and WebGL containers, including UnityCN
-- **Unreal Engine**: `.uasset` / `.umap` / `.uexp` / `.ubulk`, `.pak` (v1-11), and IoStore (`.utoc` / `.ucas`), with Oodle compression. Containers are read in place, without unpacking.
+- **Unity**: AssetBundles (including UnityCN) / serialized files / WebGL containers
+- **Unreal Engine**: `.uasset` / `.umap` / `.uexp` / `.ubulk` / `.pak` (v1-11) / IoStore (`.utoc` / `.ucas`). Oodle compression is supported. Containers are read in place, without unpacking.
 - **Generic**: glTF / GLB / VRM / OBJ / STL / FBX / PMX / PMD
 - **Motions**: `.vmd` for PMX / PMD and `.vrma` for VRM, placed in the same folder as the model
 - **3DMigoto mods**: `.ini` files that bind the vertex buffer, index buffer, and `drawindexed` in one command list. Shown in the bind pose, without bones.
@@ -126,15 +117,15 @@ The **Compare with an older version folder** command shows what changed between 
 **🎭 2D**
 
 - **Spine**: 3.6-4.3
-- **Live2D Cubism**: 2.1 and 3.x-5.x
+- **Live2D Cubism**: 2.1 / 3.x-5.x
 
 **🖼️ Media**
 
 - **Images**: PNG / JPEG / WebP / GIF / BMP / AVIF / ICO / SVG / DDS / TGA / TIFF / PSD / PSB
-- **Audio**: MP3 / WAV / OGG / Opus / M4A / AAC / FLAC, CRI ACB / AWB / ADX / HCA / Wwise WEM (Vorbis / PTADPCM / PCM)
+- **Audio**: MP3 / WAV / OGG / Opus / M4A / AAC / FLAC / CRI ACB / AWB / ADX / HCA / Wwise WEM (Vorbis / PTADPCM / PCM)
 - **Video**: MP4 / WebM / MOV / MKV / OGV / CRI USM (MPEG-1 / H.264 / VP9) / Bink2
 - **Fonts**: TTF / OTF / WOFF / WOFF2 / TTC
-- **Text**: Plain text, JSON / XML / YAML / TOML / HTML
+- **Text**: Plain text / JSON / XML / YAML / TOML / HTML
 
 ## 🚀 Development
 
