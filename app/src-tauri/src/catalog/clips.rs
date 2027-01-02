@@ -75,6 +75,7 @@ pub struct FolderClips {
     unfiltered: usize,
     workspace: Vec<ClipSource>,
     own: HashSet<usize>,
+    linked: HashSet<usize>,
     main: Vec<(usize, PathBuf)>,
     other_models: Vec<(usize, PathBuf)>,
     fitting: HashMap<usize, ClipBindings>,
@@ -115,7 +116,7 @@ impl FolderClips {
         let (own, picked) = self.pick(wanted)?;
         let proven = own.as_ref().is_some_and(|own| own.proven);
         if !bones.synthetic {
-            self.workspace.retain(|c| proven && is_named_after(own.as_ref().map(|own| own.word.as_str()), &c.name));
+            self.workspace.retain(|c| self.linked.contains(&c.record) || (proven && is_named_after(own.as_ref().map(|own| own.word.as_str()), &c.name)));
         }
         self.unclaimed = own.as_ref().map_or_else(Vec::new, |own| self.unclaimed_beside(&own.word, &picked));
         let own_records = self.own.clone();
@@ -125,7 +126,7 @@ impl FolderClips {
             return None;
         }
         if in_folder.iter().any(|&i| self.store.get(i).moves && bones.fits(self.store.get(i))) {
-            self.workspace.retain(|c| self.own.contains(&c.record) || is_named_after(own.as_ref().map(|own| own.word.as_str()), &c.name));
+            self.workspace.retain(|c| self.own.contains(&c.record) || self.linked.contains(&c.record) || is_named_after(own.as_ref().map(|own| own.word.as_str()), &c.name));
         }
         let records: Vec<usize> = self.folder.iter().chain(&self.workspace).map(|c| c.record).collect();
         if !self.read(&records, records.len(), wanted) {
@@ -212,7 +213,7 @@ impl FolderClips {
         }
         let files: Vec<ClipFileName> = sources.iter().map(|c| ClipFileName { name: c.name.clone(), listed: true }).collect();
         let picked = clips_of_model(own.as_ref().map(|own| own.word.as_str()), &self.names.others, &files);
-        let records = sources.iter().zip(picked).filter(|(_, picked)| *picked).map(|(c, _)| c.record).collect();
+        let records = sources.iter().zip(picked).filter(|(c, picked)| *picked || self.linked.contains(&c.record)).map(|(c, _)| c.record).collect();
         Some((own, records))
     }
 
@@ -222,7 +223,7 @@ impl FolderClips {
         let mut rest = Vec::new();
         out.extend(self.matching(shared, |b| bones.fits(b), &mut rest));
         out.extend(self.matching(&self.workspace, |b| bones.has_field(b) || if bones.synthetic { b.humanoid } else { bones.fits(b) }, &mut rest));
-        let mut rest: Vec<FolderClip> = rest.into_iter().filter(|c| !self.own.contains(&c.record)).flat_map(|c| self.moving(c, bones, |b| bones.is_surely_moved_by(b))).collect();
+        let mut rest: Vec<FolderClip> = rest.into_iter().filter(|c| !self.own.contains(&c.record) && !self.linked.contains(&c.record)).flat_map(|c| self.moving(c, bones, |b| bones.is_surely_moved_by(b))).collect();
         rest.iter_mut().for_each(|clip| clip.fits = false);
         rest.sort_by(|a, b| unspiv_core::catalog::natural_cmp(&a.name, &b.name));
         out.extend(rest);
@@ -330,6 +331,7 @@ pub fn entry_folder_clips(state: &CatalogState, id: &str) -> Result<FolderClips,
         workspace: sources(workspace),
         parts: own.iter().map(|&i| clip_file_name(&records[i])).collect(),
         own,
+        linked: unspiv_core::unity::clips_of_same_model(&ws.graph, e.root).into_iter().collect(),
         main: main.into_iter().map(|i| (i, e.path_of(&ws.graph.index, i))).collect(),
         other_models,
         fitting: HashMap::new(),
@@ -369,6 +371,7 @@ mod tests {
             unfiltered,
             workspace: Vec::new(),
             own: HashSet::new(),
+            linked: HashSet::new(),
             main: Vec::new(),
             other_models: Vec::new(),
             fitting: HashMap::new(),
@@ -490,6 +493,23 @@ mod tests {
         };
         assert_eq!(list(["Fox_run", "Fox_walk"]), [("clips/Fox".to_string(), true), ("clips/Fox".to_string(), true)]);
         assert!(list(["run", "walk"]).is_empty());
+    }
+
+    #[test]
+    fn clips_linked_to_the_model_need_no_name_but_have_to_fit() {
+        let list = |linked: &[usize]| {
+            let root = tempfile::tempdir().unwrap();
+            let clip = |name: &str, paths: &[u32]| ClipBindings { names: vec![name.to_string()], paths: paths.iter().copied().collect(), moves: true, ..Default::default() };
+            let pair = |paths: &[u32]| file(vec![clip("run", paths), clip("walk", paths)]);
+            let files = vec![("clips/common", pair(&[1])), ("clips/Owl", pair(&[1])), ("clips/props", pair(&[1, 7, 8, 9]))];
+            let mut clips = folder_clips(root.path(), files, 0);
+            clips.workspace = std::mem::take(&mut clips.folder);
+            clips.linked = linked.iter().copied().collect();
+            let out = clips.list(&bones(&[1], false), &|| true).unwrap();
+            out.into_iter().map(|c| format!("{} {} {}", c.path, c.name, c.fits)).collect::<Vec<_>>()
+        };
+        assert_eq!(list(&[0, 2]), ["clips/common run true", "clips/common walk true"]);
+        assert!(list(&[]).is_empty());
     }
 
     #[test]

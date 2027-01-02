@@ -1,5 +1,5 @@
 use crate::unity::image_uses::UsedImages;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use unityfs::AssetManager;
@@ -108,9 +108,24 @@ fn model_name(r: &crate::FileRecord) -> String {
 }
 
 fn is_source_of_prefab(graph: &DepGraph, i: usize) -> bool {
-    let source = &graph.index.records[i];
-    let is_prefab_of = |r: &crate::FileRecord| !r.has_hint(HINT_MODEL_FILE) && is_standalone_character(r) && (model_name(r) == model_name(source) || is_longer_name_of_same_rig(r, source));
-    source.has_hint(HINT_MODEL_FILE) && graph.referrers(i).iter().any(|&j| is_prefab_of(&graph.index.records[j]))
+    graph.referrers(i).iter().any(|&j| is_prefab_of(&graph.index.records[j], &graph.index.records[i]))
+}
+
+fn is_prefab_of(r: &crate::FileRecord, source: &crate::FileRecord) -> bool {
+    source.has_hint(HINT_MODEL_FILE) && !r.has_hint(HINT_MODEL_FILE) && is_standalone_character(r) && (model_name(r) == model_name(source) || is_longer_name_of_same_rig(r, source))
+}
+
+const CLIP_TYPES: &[&str] = &["AnimationClip", "AnimatorController", "AnimatorOverrideController"];
+
+pub fn clips_of_same_model(graph: &DepGraph, root: usize) -> Vec<usize> {
+    let records = &graph.index.records;
+    let (files, _) = graph.closure(root);
+    if files.iter().any(|&i| CLIP_TYPES.iter().any(|t| records[i].has_type(t))) {
+        return Vec::new();
+    }
+    let users = graph.deps(root).iter().filter(|&&i| is_prefab_of(&records[root], &records[i])).flat_map(|&i| graph.referrers(i));
+    let clips: BTreeSet<usize> = users.flat_map(|&user| graph.deps(user)).copied().filter(|&i| records[i].has_type("AnimationClip")).collect();
+    clips.into_iter().collect()
 }
 
 fn is_longer_name_of_same_rig(prefab: &crate::FileRecord, source: &crate::FileRecord) -> bool {

@@ -528,6 +528,24 @@ fn a_prefab_with_a_longer_name_replaces_the_model_file_of_the_same_rig() {
 }
 
 #[test]
+fn a_prefab_without_clips_gets_the_clips_of_the_scenes_that_draw_its_model_file() {
+    let model = |path: &str| unity(path).types(&[("GameObject", 60), ("SkinnedMeshRenderer", 1), ("Animator", 1), ("Transform", 60)]).rig(91, 8, true);
+    let clips = |path: &str, key: &str| unity(path).provides(&[key]).types(&[("AnimationClip", 9)]);
+    let g = graph(vec![
+        model("prefabs/pre_hero_coat").requires(&["coat", "plain"]),
+        model("prefabs/hero_plain").requires(&["plain", "plain_clips"]),
+        model("res/hero_coat").provides(&["coat"]).hint(HINT_MODEL_FILE),
+        model("res/hero_plain").provides(&["plain"]).hint(HINT_MODEL_FILE),
+        unity("scenes/bath").requires(&["coat", "common"]).types(&[("AnimationClip", 1)]),
+        clips("res/common", "common"),
+        clips("res/plain_clips", "plain_clips"),
+    ]);
+    let found = |path: &str| paths(&g, &unspiv_core::unity::clips_of_same_model(&g, index_of(&g, path)));
+    assert_eq!(found("prefabs/pre_hero_coat"), ["res/common"]);
+    assert!(found("prefabs/hero_plain").is_empty());
+}
+
+#[test]
 fn merge_models_joins_dropped_models_into_the_largest() {
     let model = |path: &str, transforms: u32| unity(path).types(&[("GameObject", 10), ("SkinnedMeshRenderer", 1), ("Mesh", 1), ("Transform", transforms)]);
     let g = graph(vec![

@@ -7,7 +7,7 @@ pub mod rig;
 pub mod scan;
 pub mod scene_models;
 
-pub use detect::{AssetFileDetector, CATEGORY_CHARACTER, KIND_MODEL3D, Model2dDetector, Model3dDetector, asset_media};
+pub use detect::{AssetFileDetector, CATEGORY_CHARACTER, KIND_MODEL3D, Model2dDetector, Model3dDetector, asset_media, clips_of_same_model};
 pub use scan::{UnityScanner, is_builtin_key};
 
 const CLIP_SOURCE_DEPTH: usize = 3;
