@@ -1,3 +1,5 @@
+const COMPLETED_MS = 5000;
+
 export const exportQueue = $state({
   items: [],
   lockCount: 0,
@@ -26,7 +28,7 @@ export const exportQueue = $state({
       if (status === 'completed') {
         setTimeout(() => {
           this.remove(id);
-        }, 3000);
+        }, COMPLETED_MS);
       }
     }
   },

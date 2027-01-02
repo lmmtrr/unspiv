@@ -5,12 +5,13 @@
   const shown = $derived(ratio === null ? null : Math.min(1, Math.max(0, ratio)));
 </script>
 
-<div class={['box', { delayed, opaque }]}>
+<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+<div class={['box', { delayed, opaque, openable: onopen }]} onclick={onopen}>
   <div class="label">
     <span class="name" title={label}>{label}</span>
     <span class={{ failed }}>{status ?? (shown === null ? '' : `${Math.round(shown * 100)}%`)}</span>
     {#if onopen}
-      <button type="button" aria-label={t('shortcutOpenExportDirectory')} title={t('shortcutOpenExportDirectory')} onclick={onopen}>
+      <button type="button" aria-label={t('shortcutOpenExportDirectory')} title={t('shortcutOpenExportDirectory')}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
         </svg>
@@ -50,6 +51,15 @@
 
   .opaque {
     background-color: #2b2b2b;
+  }
+
+  .openable {
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .openable:hover {
+    background-color: rgba(50, 50, 50, 0.75);
   }
 
   .delayed {
