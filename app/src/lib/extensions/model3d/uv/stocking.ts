@@ -33,12 +33,14 @@ export const STOCKING_UNIFORMS = UNIFORMS.map((name) => `uniform vec4 ${name};`)
 
 const isSrgb = ({ m_ColorSpace = SRGB }: TextureMeta): number => (m_ColorSpace === SRGB ? 1 : 0);
 
+export const isStockingOn = (floats: Record<string, unknown>): boolean => Number(floats._StockingEnable ?? 0) > 0.5;
+
 export const readStocking = (
   floats: Record<string, number>,
   colors: Record<string, Rgba>,
   tex: (name: string) => TextureMeta | null,
 ): StockingInfo | null => {
-  if (!((floats._StockingEnable ?? 0) > 0.5)) return null;
+  if (!isStockingOn(floats)) return null;
   const map = tex("_StockingMap");
   const mask = tex("_StockingMaskMap");
   if (!map || !mask) return null;

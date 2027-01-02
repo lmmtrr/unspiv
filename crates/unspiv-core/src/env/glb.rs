@@ -1164,7 +1164,8 @@ fn material_info(index: &Index, key: &Key, val: &UnityValue, shader: Option<&Val
         let tex = index.resolve(key, env.get("m_Texture"))?;
         (index.classes.get(&tex) == Some(&CLASS_TEXTURE2D)).then_some((tex, *env))
     };
-    let named = MAIN_TEXTURES.iter().find_map(|n| resolve_tex(n));
+    let worn = floats.get("_StockingEnable").is_some_and(|on| *on > 0.5).then_some("_StockingMap");
+    let named = MAIN_TEXTURES.into_iter().chain(worn).find_map(resolve_tex);
     let layer_envs: Vec<(Key, &UnityValue)> = if named.is_some() {
         Vec::new()
     } else {

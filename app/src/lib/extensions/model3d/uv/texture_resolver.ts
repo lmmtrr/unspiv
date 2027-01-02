@@ -6,6 +6,7 @@ import { getRawPathId } from "./id_space";
 import { fromNeutral, readTiling, readTint, type Tint } from "./material_tint";
 import { readUnityMaterialInfo, type ShaderTraits } from "./unity_toon";
 import { readLilMaterial } from "./lil_material";
+import { isStockingOn } from "./stocking";
 import { readMaterialFloats, readMaterialKeywords, readPairs } from "./utils";
 
 export const isValidPathId = (id: string | number | null | undefined) =>
@@ -278,6 +279,7 @@ export function resolveRendererTextures(
           "_Diffuse",
           "_DiffuseMap",
           "_IrisTex",
+          ...(isStockingOn(readMaterialFloats(material as Record<string, JSONValue>)) ? ["_StockingMap"] : []),
         ];
         let bestTexEnv: Record<string, JSONValue> | null = null;
         for (const propName of propNames) {
