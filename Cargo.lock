@@ -5173,7 +5173,7 @@ dependencies = [
 
 [[package]]
 name = "unspiv"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bink2",
  "chardetng",
@@ -5213,7 +5213,7 @@ dependencies = [
 
 [[package]]
 name = "unspiv-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "crc32fast",
