@@ -109,8 +109,14 @@ fn model_name(r: &crate::FileRecord) -> String {
 
 fn is_source_of_prefab(graph: &DepGraph, i: usize) -> bool {
     let source = &graph.index.records[i];
-    let is_prefab_of = |r: &crate::FileRecord| !r.has_hint(HINT_MODEL_FILE) && is_standalone_character(r) && model_name(r) == model_name(source);
+    let is_prefab_of = |r: &crate::FileRecord| !r.has_hint(HINT_MODEL_FILE) && is_standalone_character(r) && (model_name(r) == model_name(source) || is_longer_name_of_same_rig(r, source));
     source.has_hint(HINT_MODEL_FILE) && graph.referrers(i).iter().any(|&j| is_prefab_of(&graph.index.records[j]))
+}
+
+fn is_longer_name_of_same_rig(prefab: &crate::FileRecord, source: &crate::FileRecord) -> bool {
+    let (name, source_name) = (model_name(prefab).to_lowercase(), model_name(source).to_lowercase());
+    let (words, source_words) = (name_tokens(&name), name_tokens(&source_name));
+    source.rig.is_some() && prefab.rig == source.rig && !source_words.is_empty() && source_words.iter().all(|word| words.contains(word))
 }
 
 const CREATURE_BONES: u32 = 12;

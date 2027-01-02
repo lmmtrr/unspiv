@@ -512,6 +512,22 @@ fn model3d_lists_a_prefab_instead_of_the_model_file_it_draws() {
 }
 
 #[test]
+fn a_prefab_with_a_longer_name_replaces_the_model_file_of_the_same_rig() {
+    let model = |path: &str, bones: u32| unity(path).types(&[("GameObject", 60), ("SkinnedMeshRenderer", 1), ("Mesh", 1), ("Animator", 1), ("Transform", 60)]).rig(bones, 8, true);
+    let source = |path: &str, key: &str, bones: u32| model(path, bones).provides(&[key]).hint(HINT_MODEL_FILE);
+    let g = graph(vec![
+        model("prefabs/pre_hero_x_coat_mod", 91).requires(&["coat", "plain", "hat"]),
+        source("res/hero_coat", "coat", 91),
+        source("res/hero_plain", "plain", 91),
+        source("res/hero_x", "hat", 40),
+    ]);
+    let found = detect(&g, &[&Model3dDetector]);
+    let mut got = ids(&found);
+    got.sort();
+    assert_eq!(got, ["prefabs/pre_hero_x_coat_mod", "res/hero_plain", "res/hero_x"]);
+}
+
+#[test]
 fn merge_models_joins_dropped_models_into_the_largest() {
     let model = |path: &str, transforms: u32| unity(path).types(&[("GameObject", 10), ("SkinnedMeshRenderer", 1), ("Mesh", 1), ("Transform", transforms)]);
     let g = graph(vec![
