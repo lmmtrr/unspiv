@@ -1,6 +1,10 @@
+<div align="center">
+
 <img src="app/src-tauri/icons/icon.png" alt="unspiv icon" width="128" height="128">
 
 # unspiv
+
+</div>
 
 A desktop app for browsing, viewing, and exporting Unity and Unreal Engine assets, Spine animations, and Live2D models. It also reads many other formats, including 3D files, images, audio, video, fonts, and text. See [Supported Formats](#-supported-formats) for the full list.
 
