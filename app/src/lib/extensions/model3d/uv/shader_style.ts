@@ -80,6 +80,10 @@ styleOwnShade = styleBase;
 #ifdef UNITY_TOON_SHADE
 styleOwnShade = toonShadeColor * toonBaseColor;
 #endif
+#ifdef UNITY_TOON_STOCKING
+styleBase = toonUnshaded;
+styleOwnShade = styleBase;
+#endif
 #endif
 styleBase = toLinearSpace(max(styleBase, vec3(0.0)));
 styleOwnShade = toLinearSpace(max(styleOwnShade, vec3(0.0)));

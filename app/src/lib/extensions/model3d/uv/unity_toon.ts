@@ -20,6 +20,7 @@ import type { JSONValue, TextureMeta } from "./types";
 import { bindKeyLight, computeToonLightDir, KEY_LIGHT_SPREAD, keyLightGlsl, keyLightOf } from "./key_light";
 import type { LayeredTextures } from "./layered_toon";
 import type { LilMaterial } from "./lil_material";
+import { STOCKING_GLSL, STOCKING_SAMPLERS, STOCKING_UBO, STOCKING_UNIFORMS, bindStocking, readStocking, type StockingInfo, type StockingLayer } from "./stocking";
 import { readMaterialFloats, readMaterialKeywords, readPairs } from "./utils";
 
 type UnityColor = { r: number; g: number; b: number; a: number };
@@ -45,6 +46,7 @@ export interface UnityMaterialInfo {
   bandHighlight?: boolean;
   overlay?: "additive" | "multiply" | null;
   lil?: LilMaterial | null;
+  stocking?: StockingInfo | null;
 }
 export interface ShaderTraits {
   name?: string;
@@ -147,6 +149,7 @@ export const readUnityMaterialInfo = (
       : null,
     ramp: tex("_RampMap"),
     blend: tex("_BlendTex"),
+    stocking: readStocking(floats, colors, tex),
   };
 };
 
@@ -601,6 +604,7 @@ export class UnityToonPlugin extends MaterialPluginBase {
   public faceTexture: Texture | null = null;
   public shadeTexture: Texture | null = null;
   public shadeOffsetTexture: Texture | null = null;
+  public stocking: StockingLayer | null = null;
   public highlightStep: { threshold: number; feather: number } | null = null;
   public shadeTint = { r: 1, g: 1, b: 1 };
   public shadeStep = { threshold: 0.5, feather: 0.02 };
@@ -622,6 +626,7 @@ export class UnityToonPlugin extends MaterialPluginBase {
       UNITY_TOON_SHADE: false,
       UNITY_TOON_SHADE_OFFSET: false,
       UNITY_TOON_BAND: false,
+      UNITY_TOON_STOCKING: false,
       UNITY_TOON_SHADOW_MAP: false,
     });
     this._enable(true);
@@ -643,6 +648,7 @@ export class UnityToonPlugin extends MaterialPluginBase {
     defines["UNITY_TOON_SHADE"] = !!this.shadeTexture && !!defines["DIFFUSE"];
     defines["UNITY_TOON_SHADE_OFFSET"] = !!this.shadeOffsetTexture && !!defines["DIFFUSE"];
     defines["UNITY_TOON_BAND"] = !!defines["UNITY_TOON_SHADE_OFFSET"] && !!this.highlightStep;
+    defines["UNITY_TOON_STOCKING"] = !!this.stocking && !!defines["DIFFUSE"];
     defines["UNITY_TOON_SHADOW_MAP"] = this.toonMode === "toon";
     if (this.toonMode === "toon") getShadowMap(scene);
   }
@@ -661,7 +667,8 @@ export class UnityToonPlugin extends MaterialPluginBase {
       (!this.rmoTexture || this.rmoTexture.isReady()) &&
       (!this.faceTexture || this.faceTexture.isReady()) &&
       (!this.shadeTexture || this.shadeTexture.isReady()) &&
-      (!this.shadeOffsetTexture || this.shadeOffsetTexture.isReady())
+      (!this.shadeOffsetTexture || this.shadeOffsetTexture.isReady()) &&
+      (!this.stocking || (this.stocking.map.isReady() && this.stocking.mask.isReady()))
     );
   }
 
@@ -674,6 +681,7 @@ export class UnityToonPlugin extends MaterialPluginBase {
       "toonShadeSampler",
       "toonShadeOffsetSampler",
       "toonShadowMapSampler",
+      ...STOCKING_SAMPLERS,
     );
   }
 
@@ -692,6 +700,7 @@ export class UnityToonPlugin extends MaterialPluginBase {
         { name: "toonShadeTint", size: 3, type: "vec3" },
         { name: "toonShadeStep", size: 2, type: "vec2" },
         { name: "toonHighlightStep", size: 2, type: "vec2" },
+        ...STOCKING_UBO,
         ...SHADOW_MAP_UBO,
       ],
       vertex: `#ifdef UNITY_TOON_FACE
@@ -709,6 +718,7 @@ uniform vec2 toonScreenSize;
 uniform vec3 toonShadeTint;
 uniform vec2 toonShadeStep;
 uniform vec2 toonHighlightStep;
+${STOCKING_UNIFORMS}
 ${SHADOW_MAP_UNIFORMS}
 #endif`,
     };
@@ -767,6 +777,7 @@ ${SHADOW_MAP_UNIFORMS}
     if (this.rmoTexture)
       uniformBuffer.setTexture("toonRmoSampler", this.rmoTexture);
     if (this.shadeOffsetTexture) uniformBuffer.setTexture("toonShadeOffsetSampler", this.shadeOffsetTexture);
+    if (this.stocking) bindStocking(uniformBuffer, this.stocking);
     if (this.highlightStep) uniformBuffer.updateFloat2("toonHighlightStep", this.highlightStep.threshold, this.highlightStep.feather);
     if (this.shadeTexture) {
       uniformBuffer.updateFloat3(
@@ -791,6 +802,8 @@ ${SHADOW_MAP_UNIFORMS}
     this.faceTexture?.dispose();
     this.shadeTexture?.dispose();
     this.shadeOffsetTexture?.dispose();
+    this.stocking?.map.dispose();
+    this.stocking?.mask.dispose();
   }
 
   public override getActiveTextures(activeTextures: Texture[]): void {
@@ -799,6 +812,7 @@ ${SHADOW_MAP_UNIFORMS}
     if (this.faceTexture) activeTextures.push(this.faceTexture);
     if (this.shadeTexture) activeTextures.push(this.shadeTexture);
     if (this.shadeOffsetTexture) activeTextures.push(this.shadeOffsetTexture);
+    if (this.stocking) activeTextures.push(this.stocking.map, this.stocking.mask);
   }
 
   public override hasTexture(texture: Texture): boolean {
@@ -807,7 +821,9 @@ ${SHADOW_MAP_UNIFORMS}
       texture === this.rmoTexture ||
       texture === this.faceTexture ||
       texture === this.shadeTexture ||
-      texture === this.shadeOffsetTexture
+      texture === this.shadeOffsetTexture ||
+      texture === this.stocking?.map ||
+      texture === this.stocking?.mask
     );
   }
 
@@ -840,6 +856,8 @@ uniform sampler2D toonShadeSampler;
 #endif
 #ifdef UNITY_TOON_SHADE_OFFSET
 uniform sampler2D toonShadeOffsetSampler;
+#endif
+#ifdef UNITY_TOON_STOCKING${STOCKING_GLSL}
 #endif
 #ifdef UNITY_TOON_RAMP
 uniform sampler2D toonRampSampler;
@@ -908,6 +926,11 @@ vec3 toonShade = pow(texture2D(toonRampSampler, vec2(clamp(toonNdl, 0.02, 0.98),
 vec3 toonShade = vec3(mix(0.75, 1.0, smoothstep(0.45, 0.55, toonNdl)));
 #endif
 color.rgb = baseColor.rgb * toonShade * toonBaseColor;
+#endif
+#ifdef UNITY_TOON_STOCKING
+float toonFacing = dot(toonNormal, toonView);
+vec3 toonUnshaded = toonStockingOver(baseColor.rgb * toonBaseColor, vDiffuseUV, 1.0, toonFacing);
+color.rgb = toonStockingOver(color.rgb, vDiffuseUV, toonNdl, toonFacing);
 #endif
 #ifdef UNITY_TOON_BAND
 float toonBand = clamp(dot(toonNormal, toonLightAxis.w > 0.0 ? normalize(toonLight + toonView) : toonView), 0.0, 1.0);

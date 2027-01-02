@@ -455,13 +455,16 @@ const applyUnityToon = async (
     if (tint && mode === "additive" && blend?.src === SOURCE_ALPHA) mat.alpha = Math.max(0, Math.min(1, info.colors[tint.name].a));
     return;
   }
-  const [ramp, rmo, normal, face, shade, shadeOffset] = await Promise.all([
+  const { stocking } = info;
+  const [ramp, rmo, normal, face, shade, shadeOffset, stockingMap, stockingMask] = await Promise.all([
     resolveTexture(info.ramp, scene, textureCache, true),
     resolveTexture(info.rmo, scene, textureCache, false),
     resolveTexture(info.normal, scene, textureCache, false, true),
     usesFaceShadowMap(info) ? resolveTexture(info.blend, scene, textureCache, true) : null,
     resolveTexture(info.shade, scene, textureCache, false),
     resolveTexture(info.shadeOffset, scene, textureCache, true),
+    resolveTexture(stocking?.map, scene, textureCache, false),
+    resolveTexture(stocking?.mask, scene, textureCache, true),
   ]);
   if (ramp) {
     ramp.wrapU = Texture.CLAMP_ADDRESSMODE;
@@ -472,6 +475,9 @@ const applyUnityToon = async (
   if (face) plugin.faceTexture = face;
   if (shade) plugin.shadeTexture = applyTextureTransform(shade, texInfo);
   if (shadeOffset) plugin.shadeOffsetTexture = applyTextureTransform(shadeOffset, texInfo);
+  if (stocking && stockingMap && stockingMask) {
+    plugin.stocking = { map: applyTextureTransform(stockingMap, texInfo), mask: applyTextureTransform(stockingMask, texInfo), uniforms: stocking.uniforms };
+  }
   if (normal) mat.bumpTexture = applyTextureTransform(normal, texInfo);
   const baseAlpha = (info.colors._BaseColor || info.colors._Color)?.a ?? 1;
   if (info.floats._BlendMode !== undefined && baseAlpha < 0.999) mat.alpha = baseAlpha;

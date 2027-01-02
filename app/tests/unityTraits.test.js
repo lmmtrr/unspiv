@@ -36,3 +36,18 @@ test('the shade offset and the highlight band need a shader that declares them',
   expect(read({ name: 'Any/Shader' }).shadeOffset).toBe(null);
   expect(read({ name: 'Any/Shader', layeredToon: true, shadeOffset: true }).shadeOffset).toBe(null);
 });
+
+test('a stocking is read only when it is on and both of its textures are there', () => {
+  const maps = { _StockingMap: { id: 'cloth', m_ColorSpace: 1 }, _StockingMaskMap: { id: 'mask', m_ColorSpace: 0 } };
+  const colors = { _StockingColor: { r: 1.2, g: 1.1, b: 1, a: 1 }, _StockingShadingRemap: { r: 0.4, g: 1, b: 1.4, a: -0.5 } };
+  const stocking = (on, textures = maps) =>
+    readUnityMaterialInfo({ m_Name: 'm', m_SavedProperties: { m_Floats: { _StockingEnable: on, _StockingPower: 9 }, m_Colors: colors } }, textures, (env) => /** @type {any} */ (env ?? null)).stocking;
+  const worn = stocking(1);
+  expect([worn?.map, worn?.mask]).toEqual(/** @type {any} */ ([maps._StockingMap, maps._StockingMaskMap]));
+  expect(worn?.uniforms.toonStockingColor).toEqual([1.2, 1.1, 1, 1]);
+  expect(worn?.uniforms.toonStockingShadow).toEqual([1, 1, 1, 0]);
+  expect(worn?.uniforms.toonStockingShape[3]).toBe(9);
+  expect(worn?.uniforms.toonStockingRemap.slice(0, 2)).toEqual([1.4, -0.5]);
+  expect(stocking(0)).toBe(null);
+  expect(stocking(1, /** @type {any} */ ({ _StockingMap: maps._StockingMap }))).toBe(null);
+});
