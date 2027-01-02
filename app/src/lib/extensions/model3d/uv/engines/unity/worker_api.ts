@@ -56,6 +56,11 @@ export class LateClips {
   }
 }
 
+export const unopenedClips = (clips: FolderClip[], files: Array<Pick<UnityLoadResult, 'path'>>, deferred: Array<{ path: string }>): FolderClip[] => {
+  const opened = new Set([...files, ...deferred].map((f) => f.path));
+  return clips.filter((c) => !opened.has(c.path));
+};
+
 type SourceClip = { path: string; pathId?: string; shared?: boolean; companions?: string[] };
 
 export const sourceClipPaths = (clips: SourceClip[], withShared: boolean): string[] =>

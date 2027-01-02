@@ -273,8 +273,8 @@ pub fn source_clips(catalog: &CatalogState, id: &str, with_shared: bool, wanted:
     if with_shared {
         folder_clips.list_shared(&bones, wanted, wanted, &mut |found| clips.extend(found));
     }
-    let opened: HashSet<String> = paths.iter().filter_map(|p| Some(p.file_name()?.to_string_lossy().into_owned())).collect();
-    Ok(clips.into_iter().map(|c| c.path).filter(|path| !opened.contains(path.rsplit('/').next().unwrap_or(path))).collect())
+    let opened: HashSet<String> = paths.iter().map(|p| p.to_string_lossy().replace('\\', "/")).collect();
+    Ok(clips.into_iter().map(|c| c.path).filter(|path| !opened.contains(path)).collect())
 }
 
 fn referenced_by_file(loaded: &[LoadedEnv], part_flags: &[bool]) -> Option<Vec<Vec<String>>> {

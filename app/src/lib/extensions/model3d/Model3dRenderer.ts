@@ -29,7 +29,7 @@ import { setProgressSink } from './uv/progress';
 import { trackLoadProgress } from '../../workbench/services/loadProgress.svelte.js';
 import { trackBackgroundLoad } from '../../workbench/services/backgroundLoad.svelte.js';
 import { LatestLoad } from './latestLoad';
-import { type FolderClip, type LateClips, sourceClipPaths, unityWorker } from './uv/engines/unity/worker_api';
+import { type FolderClip, type LateClips, sourceClipPaths, unityWorker, unopenedClips } from './uv/engines/unity/worker_api';
 import { unrealWorker } from './uv/engines/unreal/worker_api';
 import { setLevelFog } from './uv/engines/unreal/level_fog';
 import { setLevelLights } from './uv/engines/unreal/level_light';
@@ -434,15 +434,10 @@ export class Model3dRenderer extends BaseRenderer {
       (texturesArrived, texturesUsed, texturesTotal) => this.updateProgress({ texturesArrived, texturesUsed, texturesTotal }),
     );
     this.fileIndices = res.files.map((f) => f.fileIndex);
-    const loadedNames = new Set(res.files.map((f) => f.name));
-    const deferredPaths = new Set(res.deferredClips.map((c) => c.path));
     this.deferredClips = res.deferredClips;
     const ownClips = new Set(res.files.filter((f) => f.name.includes('#prefab=')).flatMap((f) => (f.lazyClips ?? []).flatMap((c) => [`${f.name.split('#prefab=')[0]}#${c.pathId}`, c.stored])));
     const listed = (clips: FolderClip[]) =>
-      clips.filter((c) => {
-        const name = c.path.split('/').pop();
-        return !loadedNames.has(name) && !deferredPaths.has(c.path) && !ownClips.has(`${name}#${c.clip}`);
-      });
+      unopenedClips(clips, res.files, res.deferredClips).filter((c) => !ownClips.has(`${c.path.split('/').pop()}#${c.clip}`));
     const inFile = res.files
       .flatMap((f) => (f.lazyClips ?? []).filter((c) => !res.foreignClips[f.fileIndex]?.includes(c.pathId)).map((c) => ({ path: '', name: c.name, fileIndex: f.fileIndex, pathId: c.pathId, fits: true })))
       .filter((c) => !c.name.includes('Recorded'))

@@ -136,7 +136,7 @@ impl FolderClips {
             self.fitting = self.store.own_clips_if_model_has_any(&self.main, &records, wanted)?;
         } else if !bones.synthetic {
             let other_models = self.folder.iter().filter(|c| c.has_model);
-            let doubtful: Vec<usize> = self.workspace.iter().chain(other_models).map(|c| c.record).filter(|i| !self.own.contains(i)).collect();
+            let doubtful: Vec<usize> = self.workspace.iter().chain(other_models).map(|c| c.record).filter(|i| !self.own.contains(i) && !self.linked.contains(i)).collect();
             self.fitting = self.store.own_clips(&self.main, &doubtful, wanted)?;
         }
         for &record in records.iter().filter(|i| self.of_player.contains(i)) {
