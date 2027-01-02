@@ -1,8 +1,9 @@
 pub mod glb;
 pub mod list;
+mod screen;
 pub mod stage;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -12,7 +13,8 @@ use rayon::prelude::*;
 
 use crate::files::{move_file, same_content};
 use crate::unity::detect;
-use crate::workspace::{Selection, Workspace, listed_mono_behaviours};
+use crate::workspace::{SHARE_DIR, Selection, Workspace, listed_mono_behaviours};
+use screen::{LinkedFile, ScreenPlan};
 use list::{ExportFiles, ExportSource, ModelExport, ModelSource};
 use stage::StagePlan;
 
@@ -39,6 +41,7 @@ pub struct ExportPlan {
     root: PathBuf,
     files: ExportFiles,
     unlisted: Vec<(PathBuf, HashSet<(String, i64)>)>,
+    screens: Vec<ScreenPlan>,
 }
 
 impl ExportPlan {
@@ -46,6 +49,9 @@ impl ExportPlan {
         let index = &ws.graph.index;
         let mut files = ExportFiles::default();
         let mut unlisted = Vec::new();
+        let mut screens = Vec::new();
+        let mut screen_files = HashMap::new();
+        let mut screen_names = HashSet::from([SHARE_DIR.to_string()]);
         for id in ids {
             let Some(e) = ws.entry(id) else { continue };
             files.folder = export_folder(&e, &index.records[e.root]);
@@ -64,14 +70,15 @@ impl ExportPlan {
                 files.models.push(ModelExport { folder: files.folder, name: folder_name(&e.name), source });
                 continue;
             }
-            let (mut records, _) = e.files_to_open(&ws.graph);
+            if e.kind == detect::KIND_UGUI {
+                screens.push(ScreenPlan::new(ws, &e, unused_name(&folder_name(&e.name), &mut screen_names), &mut screen_files));
+                continue;
+            }
+            let (records, _) = e.files_to_open(&ws.graph);
             if is_unreal && e.kind == detect::KIND_ASSETS {
                 let r = &index.records[e.root];
                 files.push(index.abs_path(r), ExportSource::UnrealAsset(r.path.clone()));
                 continue;
-            }
-            if e.kind == detect::KIND_UGUI {
-                ws.add_group_siblings(&e, &mut records);
             }
             if let Some(o) = e.object.as_ref().filter(|_| e.prefab().is_none()) {
                 let deps = if o.class_id == 213 {
@@ -87,7 +94,7 @@ impl ExportPlan {
         if files.list.iter().any(|item| matches!(item.source, ExportSource::UnrealAsset(_))) || files.models.iter().any(|m| matches!(m.source, ModelSource::Unreal(..))) {
             files.mappings = ws.mappings.clone();
         }
-        Self { root: index.root.clone(), files, unlisted }
+        Self { root: index.root.clone(), files, unlisted, screens }
     }
 
     pub fn run(mut self, dest: &Path, hdr: bool, unreal: &dyn UnrealFiles, report: &(dyn Fn(usize, usize) + Sync), cancel: &AtomicBool) -> usize {
@@ -98,7 +105,36 @@ impl ExportPlan {
                 self.files.push_object(path.clone(), &file, path_id, Vec::new());
             }
         }
-        export_files(&self.root, &self.files, dest, hdr, unreal, report, cancel)
+        self.files.folder = detect::KIND_UGUI;
+        let screens: Vec<Vec<LinkedFile>> = self.screens.par_iter().map(|s| if cancel.load(Ordering::Relaxed) { Vec::new() } else { s.files() }).collect();
+        let shared = screen::shared_fonts(&screens);
+        for (screen, linked) in self.screens.iter().zip(screens) {
+            for f in linked {
+                let (own, common) = f.split(&shared);
+                for (name, part) in [(screen.name.as_str(), own), (SHARE_DIR, common)] {
+                    let Some(f) = part else { continue };
+                    self.files.screen = name.to_string();
+                    self.files.push_linked(f.path, f.objects, f.deps, f.name_sources);
+                }
+            }
+        }
+        if self.screens.is_empty() {
+            return export_files(&self.root, &self.files, dest, dest, hdr, unreal, report, cancel);
+        }
+        let parent = dest.join(detect::KIND_UGUI);
+        let temp = std::fs::create_dir_all(&parent).and_then(|_| tempfile::Builder::new().prefix(".export_").tempdir_in(&parent));
+        let temp = match temp {
+            Ok(temp) => temp,
+            Err(err) => {
+                applog!("[catalog] export to {}: {}", parent.display(), err);
+                return 0;
+            }
+        };
+        let written = export_files(&self.root, &self.files, dest, temp.path(), hdr, unreal, report, cancel);
+        if cancel.load(Ordering::Relaxed) {
+            return written;
+        }
+        written + screen::place_screens(temp.path(), &parent)
     }
 }
 
@@ -121,7 +157,8 @@ fn unlisted_objects(path: &Path, listed: &HashSet<(String, i64)>) -> Vec<(String
         .collect()
 }
 
-fn export_files(root: &Path, files: &ExportFiles, dest: &Path, hdr: bool, unreal: &dyn UnrealFiles, report: &(dyn Fn(usize, usize) + Sync), cancel: &AtomicBool) -> usize {
+#[allow(clippy::too_many_arguments)]
+fn export_files(root: &Path, files: &ExportFiles, dest: &Path, screens: &Path, hdr: bool, unreal: &dyn UnrealFiles, report: &(dyn Fn(usize, usize) + Sync), cancel: &AtomicBool) -> usize {
     let t = Instant::now();
     let copy = |f: &Path, to: PathBuf| -> bool {
         if let Some(parent) = to.parent() {
@@ -158,7 +195,8 @@ fn export_files(root: &Path, files: &ExportFiles, dest: &Path, hdr: bool, unreal
         .par_iter()
         .map(|item| {
             let f = &item.path;
-            let dest = &dest.join(item.folder);
+            let is_screen = !item.screen.is_empty();
+            let dest = &if is_screen { screens.join(&item.screen) } else { dest.join(item.folder) };
             if cancel.load(Ordering::Relaxed) {
                 return 0;
             }
@@ -187,7 +225,7 @@ fn export_files(root: &Path, files: &ExportFiles, dest: &Path, hdr: bool, unreal
                 sources.iter().filter(|s| copy(s, dest.join(s.file_name().unwrap_or_default()))).count()
             });
             report(done.fetch_add(1, Ordering::Relaxed) + 1, total);
-            n
+            if is_screen { 0 } else { n }
         })
         .sum();
     let written = from_models + from_files;
@@ -272,6 +310,10 @@ fn place_model(from: &Path, parent: &Path, name: &str) -> usize {
     0
 }
 
+pub fn unused_name(name: &str, taken: &mut HashSet<String>) -> String {
+    std::iter::once(name.to_string()).chain((2..).map(|n| format!("{} ({})", name, n))).find(|n| taken.insert(n.to_lowercase())).unwrap_or_default()
+}
+
 pub fn folder_name(name: &str) -> String {
     let clean: String = name.chars().take(100).map(|c| if c.is_control() || "\\/:*?\"<>|".contains(c) { '_' } else { c }).collect();
     match clean.trim().trim_end_matches(['.', ' ']) {
@@ -292,7 +334,8 @@ fn write_unique(dir: &Path, file_name: &str, data: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{folder_name, place_model};
+    use super::{folder_name, place_model, unused_name};
+    use super::list::ExportFiles;
 
     #[test]
     fn a_model_folder_is_reused_only_for_the_same_files() {
@@ -308,6 +351,20 @@ mod tests {
         let read = |f: &str| std::fs::read_to_string(dir.path().join(f)).unwrap();
         assert_eq!([read("fox/texture_00.png"), read("fox (2)/texture_00.png"), read("fox (2)/sub/a.json")], ["one", "two", "x"]);
         assert!(!dir.path().join("fox (3)").exists());
+    }
+
+    #[test]
+    fn a_shared_file_is_exported_for_each_screen() {
+        let mut files = ExportFiles { folder: "ugui", ..Default::default() };
+        let mut taken = std::collections::HashSet::new();
+        for (name, id) in [("fox", 1), ("Fox", 2), ("owl", 3)] {
+            files.screen = unused_name(name, &mut taken);
+            for id in [id, id + 10] {
+                files.push_linked("shared".into(), Some([("cab".to_string(), [id].into())].into()), Vec::new(), Vec::new());
+            }
+        }
+        let found: Vec<(&str, usize)> = files.list.iter().map(|i| (i.screen.as_str(), i.objects.as_ref().unwrap()["cab"].len())).collect();
+        assert_eq!(found, [("fox", 2), ("Fox (2)", 2), ("owl", 2)]);
     }
 
     #[test]

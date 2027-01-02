@@ -10,7 +10,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use tauri::ipc::Channel;
 use unspiv_core::env::clip_store::ClipStore;
-use unspiv_core::export::{export_folder, folder_name};
+use unspiv_core::export::{export_folder, folder_name, unused_name};
 use unspiv_core::export::list::{ExportFiles, ExportItem, ExportSource};
 use unspiv_core::export::stage::StagePlan;
 use unspiv_core::files::move_file;
@@ -139,10 +139,6 @@ impl SourcePlan {
         }
         plan
     }
-}
-
-fn unused_name(name: &str, taken: &mut HashSet<String>) -> String {
-    std::iter::once(name.to_string()).chain((2..).map(|n| format!("{} ({})", name, n))).find(|n| taken.insert(n.to_lowercase())).unwrap_or_default()
 }
 
 struct SourceCopier<'a> {

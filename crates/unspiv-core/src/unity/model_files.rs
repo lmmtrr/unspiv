@@ -14,6 +14,9 @@ const MONO_BEHAVIOUR: i32 = 114;
 const ANIMATORS: &[i32] = &[95, 111];
 const NOT_NEEDED: &[i32] = &[48, 115, 142];
 const LEAVES: &[i32] = &[28, 43, 49, 74, 83, 128];
+const SCREEN_LEAVES: &[i32] = &[28, 43, 49, 83, 128, 213];
+const ASSET_BUNDLE: i32 = 142;
+const FONT: i32 = 128;
 const LINKED_ASSETS: &[i32] = &[21, 28, 43, 49, 74, 83, 91, 114, 128, 213, 221, 687078895];
 
 pub type Node = (usize, i64);
@@ -43,6 +46,11 @@ pub type ObjectIds = HashSet<(String, i64)>;
 pub struct ModelParts {
     pub files: HashSet<PathBuf>,
     pub objects: HashMap<PathBuf, ObjectIds>,
+}
+
+pub struct ScreenParts {
+    pub objects: HashMap<PathBuf, ObjectIds>,
+    pub fonts: HashMap<PathBuf, ObjectIds>,
 }
 
 impl ModelSearch {
@@ -144,6 +152,27 @@ impl ModelSearch {
         let root = &self.files[0].path;
         objects.remove(root);
         Some(ModelParts { files: objects.keys().chain([root]).cloned().collect(), objects })
+    }
+
+    pub fn run_screen(&self) -> Option<ScreenParts> {
+        let mut bundles = Bundles::new(&self.files);
+        if !bundles.open(0) {
+            return None;
+        }
+        let mut starts = Vec::new();
+        for unit in 0..bundles.units.len() {
+            let (manager, name) = bundles.manager(unit)?;
+            let objects = &manager.files[name].objects;
+            let listed: Vec<Node> = objects.iter().filter(|o| o.class_id == ASSET_BUNDLE).flat_map(|o| listed_assets(&bundles, (unit, o.path_id))).collect();
+            if listed.is_empty() {
+                starts.extend(objects.iter().filter(|o| !NOT_NEEDED.contains(&o.class_id)).map(|o| (unit, o.path_id)));
+            } else {
+                starts.extend(listed);
+            }
+        }
+        let reached = screen_objects(&mut bundles, starts)?;
+        let fonts = reached.iter().copied().filter(|&node| bundles.class(node) == Some(FONT)).collect();
+        Some(ScreenParts { fonts: bundles.by_file(fonts), objects: bundles.by_file(reached) })
     }
 
     fn all_models(&self) -> Option<HashSet<PathBuf>> {
@@ -346,12 +375,29 @@ pub fn spine_objects(objects: &mut impl Objects, scripts: &[Node]) -> Option<Has
     linked_objects(objects, starts)
 }
 
+fn listed_assets(objects: &impl Objects, bundle: Node) -> Vec<Node> {
+    let Some(value) = objects.read(bundle) else { return Vec::new() };
+    let mut found = Vec::new();
+    if let Some(UnityValue::Array(items)) = value.get("m_Container") {
+        items.iter().filter_map(|item| item.get("second")?.get("asset")).for_each(|asset| pointers(asset, &mut found));
+    }
+    found.into_iter().filter(|(file_id, _)| *file_id == 0).map(|(_, id)| (bundle.0, id)).filter(|node| objects.class(*node).is_some()).collect()
+}
+
+fn screen_objects(objects: &mut impl Objects, starts: Vec<Node>) -> Option<HashSet<Node>> {
+    linked_objects_until(objects, starts, SCREEN_LEAVES)
+}
+
 fn linked_objects(objects: &mut impl Objects, starts: Vec<Node>) -> Option<HashSet<Node>> {
+    linked_objects_until(objects, starts, LEAVES)
+}
+
+fn linked_objects_until(objects: &mut impl Objects, starts: Vec<Node>, leaves: &[i32]) -> Option<HashSet<Node>> {
     let mut seen: HashSet<Node> = starts.iter().copied().collect();
     let mut stack = starts;
     while let Some(node) = stack.pop() {
         let Some(class) = objects.class(node) else { continue };
-        if LEAVES.contains(&class) {
+        if leaves.contains(&class) {
             continue;
         }
         let Some(value) = objects.read(node) else {
@@ -493,6 +539,44 @@ mod tests {
         assert_eq!(reached, HashSet::from([(0, 20), (0, 21), (0, 22), (0, 23), (0, 24), (2, 1)]));
         s.put((0, 20), MONO_BEHAVIOUR, vec![("skeletonJSON", ptr(0, 0))]);
         assert_eq!(spine_objects(&mut s, &[(0, 20)]), None);
+    }
+
+    #[test]
+    fn a_screen_uses_only_its_own_sprites_of_a_shared_atlas() {
+        let mut s = Scene::default();
+        s.object(10, RECT_TRANSFORM, 0, &[], &[12]);
+        s.put((0, 12), MONO_BEHAVIOUR, vec![("m_GameObject", ptr(0, 10)), ("m_Sprite", ptr(1, 1)), ("m_Font", ptr(2, 1))]);
+        s.put((1, 1), 213, vec![("m_SpriteAtlas", ptr(0, 3)), ("texture", ptr(0, 4))]);
+        s.put((1, 2), 213, vec![("m_SpriteAtlas", ptr(0, 3))]);
+        s.put((1, 3), 687078895, vec![("m_PackedSprites", UnityValue::Array(vec![ptr(1, 1), ptr(1, 2)]))]);
+        s.put((1, 4), 28, vec![]);
+        s.put((2, 1), 128, vec![]);
+        s.put((2, 2), 28, vec![]);
+        let reached = screen_objects(&mut s, vec![(0, 10)]).unwrap();
+        assert_eq!(reached, HashSet::from([(0, 10), (0, 11), (0, 12), (1, 1), (2, 1)]));
+        s.put((0, 12), MONO_BEHAVIOUR, vec![("m_GameObject", ptr(0, 10)), ("atlas", ptr(1, 3))]);
+        let reached = screen_objects(&mut s, vec![(0, 10)]).unwrap();
+        assert_eq!(reached, HashSet::from([(0, 10), (0, 11), (0, 12), (1, 1), (1, 2), (1, 3)]));
+    }
+
+    #[test]
+    fn a_screen_keeps_the_sprites_its_clips_show() {
+        let mut s = Scene::default();
+        s.put((0, 1), 91, vec![("m_AnimationClips", list(&[2]))]);
+        s.put((0, 2), 74, vec![("pptrCurveMapping", list(&[3]))]);
+        s.put((0, 3), 213, vec![]);
+        s.put((0, 4), 213, vec![]);
+        assert_eq!(screen_objects(&mut s, vec![(0, 1)]).unwrap(), HashSet::from([(0, 1), (0, 2), (0, 3)]));
+    }
+
+    #[test]
+    fn a_bundle_lists_its_own_assets() {
+        let item = |file_id, id| UnityValue::Map([("second".to_string(), UnityValue::Map([("asset".to_string(), ptr(file_id, id))].into_iter().collect()))].into_iter().collect());
+        let mut s = Scene::default();
+        s.put((0, 1), ASSET_BUNDLE, vec![("m_PreloadTable", list(&[3])), ("m_Container", UnityValue::Array(vec![item(0, 2), item(1, 3), item(0, 9)]))]);
+        s.put((0, 2), GAME_OBJECT, vec![]);
+        s.put((0, 3), 213, vec![]);
+        assert_eq!(listed_assets(&s, (0, 1)), [(0, 2)]);
     }
 
     #[test]

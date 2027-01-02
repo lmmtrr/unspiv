@@ -26,6 +26,7 @@ pub struct ModelExport {
 
 pub struct ExportItem {
     pub folder: &'static str,
+    pub screen: String,
     pub path: PathBuf,
     pub source: ExportSource,
     pub objects: Option<HashMap<String, HashSet<i64>>>,
@@ -47,16 +48,17 @@ impl ExportItem {
 #[derive(Default)]
 pub struct ExportFiles {
     pub folder: &'static str,
+    pub screen: String,
     pub models: Vec<ModelExport>,
     pub list: Vec<ExportItem>,
-    pub seen: HashMap<(&'static str, PathBuf), usize>,
+    pub seen: HashMap<(&'static str, String, PathBuf), usize>,
     pub mappings: Option<PathBuf>,
 }
 
 impl ExportFiles {
     fn item(&mut self, path: PathBuf, source: ExportSource, objects: Option<HashMap<String, HashSet<i64>>>) -> &mut ExportItem {
-        let i = *self.seen.entry((self.folder, path.clone())).or_insert_with(|| {
-            self.list.push(ExportItem { folder: self.folder, path, source, objects, deps: Vec::new(), name_sources: Vec::new(), json: false });
+        let i = *self.seen.entry((self.folder, self.screen.clone(), path.clone())).or_insert_with(|| {
+            self.list.push(ExportItem { folder: self.folder, screen: self.screen.clone(), path, source, objects, deps: Vec::new(), name_sources: Vec::new(), json: false });
             self.list.len() - 1
         });
         &mut self.list[i]
@@ -76,6 +78,26 @@ impl ExportFiles {
         }
         if item.deps.is_empty() {
             item.deps = deps;
+        }
+    }
+
+    pub fn push_linked(&mut self, path: PathBuf, objects: Option<HashMap<String, HashSet<i64>>>, deps: Vec<PathBuf>, name_sources: Vec<PathBuf>) {
+        let item = self.item(path, ExportSource::Unity, Some(HashMap::new()));
+        match objects {
+            Some(objects) => {
+                if let Some(wanted) = item.objects.as_mut() {
+                    for (file, ids) in objects {
+                        wanted.entry(file).or_default().extend(ids);
+                    }
+                }
+            }
+            None => item.objects = None,
+        }
+        if item.deps.is_empty() {
+            item.deps = deps;
+        }
+        if item.name_sources.is_empty() {
+            item.name_sources = name_sources;
         }
     }
 
