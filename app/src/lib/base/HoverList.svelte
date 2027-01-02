@@ -5,6 +5,7 @@
 
 <script>
   import { untrack } from 'svelte';
+  import { lastPathName } from './utils.js';
 
   const OVERSCAN = 10;
   const MEASURE_LIMIT = 300;
@@ -20,6 +21,8 @@
     minWidth = 0,
     truncated = false,
   } = $props();
+
+  const labelOf = (option) => (truncated ? lastPathName(option.label) : option.label);
 
   let listEl = $state();
   let scrollTop = $state(0);
@@ -206,12 +209,12 @@
         <div class="row">
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <div class={['option', { selected: i === selectedIndex, hover: i === hoverIndex }]} role="option" aria-selected={i === selectedIndex}
-          ><span class="label">{#if option.icon}{@render icon(option.icon)}{/if}{option.label}</span></div>
+          ><span class="label">{#if option.icon}{@render icon(option.icon)}{/if}{labelOf(option)}</span></div>
         </div>
       {/each}
     </div>
     {#if widestOption}
-      <div class="option sizer" aria-hidden="true"><span class="label">{#if widestOption.icon}{@render icon(widestOption.icon)}{/if}{widestOption.label}</span></div>
+      <div class="option sizer" aria-hidden="true"><span class="label">{#if widestOption.icon}{@render icon(widestOption.icon)}{/if}{labelOf(widestOption)}</span></div>
     {/if}
   </div>
   {#if scrollable}

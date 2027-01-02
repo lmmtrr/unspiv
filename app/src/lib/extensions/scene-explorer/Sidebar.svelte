@@ -2,7 +2,7 @@
   import { fromAction } from 'svelte/attachments';
   import { spive } from '../../workbench/api.js';
   import { viewRegistry } from '../../workbench/contrib/viewRegistry.svelte.js';
-  import { filterSceneIndices } from '../../base/utils.js';
+  import { filterSceneIndices, lastPathName } from '../../base/utils.js';
   import HoverSelect from '../../base/HoverSelect.svelte';
   import { scrollAssist } from '../../base/scrollAssist.js';
   import { layoutTree } from '../../base/treeLayout.js';
@@ -40,6 +40,7 @@
   let sliderDrag = null;
   const SLIDER_THUMB_WIDTH = 12;
   const SLIDER_EDGE_SNAP = 8;
+  const PATH_CATEGORIES = ['skins', 'attachments'];
   const DEEP_INDENT = 10;
   const DEEP_INDENT_LEVELS = 12;
   let expanded = $state({});
@@ -114,6 +115,11 @@
   });
   const openKey = (index) => `${model.propertyCategory}:${index}`;
   const tree = $derived(layoutTree(propertyItems, (index) => !!expanded[openKey(index)], matchingIndices));
+
+  function labelOf(item) {
+    const label = item.displayName || item.name;
+    return truncated && PATH_CATEGORIES.includes(model.propertyCategory) ? lastPathName(label) : label;
+  }
 
   function indentOf(item) {
     const depth = item.depth ?? 0;
@@ -463,7 +469,7 @@
         {#each propertyItems as item (item.name + '_' + item.index)}
           <div class="item" style:display={matchesFilter(item) ? 'flex' : 'none'}>
             <label>
-              <span class="label-text">{item.displayName || item.name}</span>
+              <span class="label-text">{labelOf(item)}</span>
               <input type="checkbox" data-name={item.name} data-old-index={item.index} checked={item.checked}>
             </label>
           </div>
@@ -482,7 +488,7 @@
             </button>
           {/if}
           <label>
-            <span class="label-text">{item.displayName || item.name}</span>
+            <span class="label-text">{labelOf(item)}</span>
             <input type="checkbox" data-name={item.name} data-old-index={item.index} checked={item.checked} bind:indeterminate={item.indeterminate}>
           </label>
         </div>
@@ -499,16 +505,16 @@
       {#each propertyItems as item (item.name + '_' + item.index)}
         <div class={['item', { overridden: item.overridden }]} style:display={matchesFilter(item) ? 'flex' : 'none'}>
           {#if item.type === 'range'}
-            <label><span class="label-text">{item.displayName || item.name}</span><input type="range" data-name={item.name} data-old-index={item.index} max={item.max} min={item.min} step={item.step} value={item.value}></label>
+            <label><span class="label-text">{labelOf(item)}</span><input type="range" data-name={item.name} data-old-index={item.index} max={item.max} min={item.min} step={item.step} value={item.value}></label>
           {:else if item.type === 'select'}
-            <label><span class="label-text">{item.displayName || item.name}</span><select data-name={item.name} data-old-index={item.index} value={item.value}>
+            <label><span class="label-text">{labelOf(item)}</span><select data-name={item.name} data-old-index={item.index} value={item.value}>
               {#each item.options as option, value (value)}
                 <option {value}>{option}</option>
               {/each}
             </select></label>
           {:else}
             <label>
-              <span class="label-text">{item.displayName || item.name}</span>
+              <span class="label-text">{labelOf(item)}</span>
               <input type="checkbox" data-name={item.name} data-old-index={item.index} checked={item.checked}>
             </label>
           {/if}

@@ -22,6 +22,10 @@ export function createSorter(keyExtractor) {
   };
 }
 
+export function lastPathName(path) {
+  return String(path ?? '').replace(/^.*\S\/(?=\S)/, '');
+}
+
 const lowerNames = new WeakMap();
 
 function lowerNamesOf(scenes) {

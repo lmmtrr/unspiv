@@ -2,6 +2,7 @@
   import { fromAction } from 'svelte/attachments';
   import { untrack } from 'svelte';
   import HoverList, { ROW_HEIGHT, TEXT_INSET } from './HoverList.svelte';
+  import { lastPathName } from './utils.js';
 
   let {
     id = undefined,
@@ -35,7 +36,7 @@
     return options.findIndex((o) => String(o.value) === key);
   });
   const shown = $derived(options[selectedIndex] ?? current);
-  const currentLabel = $derived(shown?.label ?? '');
+  const currentLabel = $derived(truncated ? lastPathName(shown?.label) : (shown?.label ?? ''));
   const currentIcon = $derived(shown?.icon);
 
   const sections = $derived([{ options, value, onchange }, ...companions]);

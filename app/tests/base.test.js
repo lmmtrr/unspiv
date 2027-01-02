@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { hasUrlAuthority, hasUrlScheme, isLocalAssetUrl, isRemoteUrl, isWebUrl, withTrailingSlash } from '../src/lib/base/url.js';
-import { createSorter, filterSceneIndices, findIdleAnimation, getSortableKey, initialHiddenCategories, parseBackgroundImageUrl, relaxedSceneFilter, sanitizeFilename, sanitizeInputUrl } from '../src/lib/base/utils.js';
+import { createSorter, filterSceneIndices, findIdleAnimation, getSortableKey, initialHiddenCategories, lastPathName, parseBackgroundImageUrl, relaxedSceneFilter, sanitizeFilename, sanitizeInputUrl } from '../src/lib/base/utils.js';
 import { sceneKind } from '../src/lib/base/sceneIcons.js';
 
 describe('url', () => {
@@ -19,6 +19,10 @@ describe('url', () => {
 });
 
 describe('utils', () => {
+  test('keeps only the last name of a path', () => {
+    expect(['a/b/c', 'c', 'a/b/', 'body / arm', 'a/body / arm', '/', undefined].map(lastPathName)).toEqual(['c', 'c', 'b/', 'body / arm', 'body / arm', '/', '']);
+  });
+
   test('sorts numbers naturally', () => {
     const names = ['a10', 'a2', 'a1'];
     expect(names.sort(createSorter(n => n))).toEqual(['a1', 'a2', 'a10']);
